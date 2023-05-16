@@ -20,6 +20,8 @@ endif
 
 ifeq ($(CONFIG_ARCH_BENGAL), y)
 include $(CAMERA_KERNEL_ROOT)/config/holi.mk
+# The camera HAL of gta4l is older than the increase of OPE_MAX_STRIPES
+ccflags-y += -DCONFIG_SPECTRA_CAMERA_LEGACY=1
 endif
 
 ifeq ($(CONFIG_ARCH_KHAJE), y)
