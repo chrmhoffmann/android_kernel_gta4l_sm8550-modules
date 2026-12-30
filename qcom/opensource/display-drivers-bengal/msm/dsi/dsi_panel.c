@@ -1873,6 +1873,13 @@ const char *cmd_set_prop_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-post-mode-switch-on-command",
 	"qcom,mdss-dsi-qsync-on-commands",
 	"qcom,mdss-dsi-qsync-off-commands",
+	"qcom,mdss-dsi-hx83102e-master-command",
+	"qcom,mdss-dsi-hx83102e-client-command",
+	"qcom,mdss-dsi-nt36523-master-command",
+	"qcom,mdss-dsi-nt36523-client-command",
+	"qcom,mdss-dsi-ft8201ab-master-command",
+	"qcom,mdss-dsi-ft8201ab-slave-command",
+	"qcom,mdss-dsi-ft8201ab-client-command",
 };
 
 const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
@@ -1901,7 +1908,28 @@ const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-post-mode-switch-on-command-state",
 	"qcom,mdss-dsi-qsync-on-commands-state",
 	"qcom,mdss-dsi-qsync-off-commands-state",
+	"qcom,mdss-dsi-hx83102e-master-command-state",
+	"qcom,mdss-dsi-hx83102e-client-command-state",
+	"qcom,mdss-dsi-nt36523-master-command-state",
+	"qcom,mdss-dsi-nt36523-client-command-state",
+	"qcom,mdss-dsi-ft8201ab-master-command-state",
+	"qcom,mdss-dsi-ft8201ab-slave-command-state",
+	"qcom,mdss-dsi-ft8201ab-client-command-state",
 };
+
+bool dsi_panel_has_cmd_set(struct dsi_panel *panel, enum dsi_cmd_set_type type)
+{
+	if (!panel || !panel->cur_mode || !panel->cur_mode->priv_info)
+		return false;
+
+	return panel->cur_mode->priv_info->cmd_sets[type].count > 0;
+}
+
+/* The caller has to hold the panel lock. Does nothing if the set is empty. */
+int dsi_panel_send_cmd_set(struct dsi_panel *panel, enum dsi_cmd_set_type type)
+{
+	return dsi_panel_tx_cmd_set(panel, type);
+}
 
 int dsi_panel_get_cmd_pkt_count(const char *data, u32 length, u32 *cnt)
 {
