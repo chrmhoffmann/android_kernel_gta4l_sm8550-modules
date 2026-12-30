@@ -275,6 +275,8 @@ enum dsi_dyn_clk_feature_type {
  * @DSI_CMD_SET_FT8201AB_MASTER: Select the master chip of a FT8201AB panel
  * @DSI_CMD_SET_FT8201AB_SLAVE: Select the slave chip of a FT8201AB panel
  * @DSI_CMD_SET_FT8201AB_CLIENT: Select the client chip of a FT8201AB panel
+ * @DSI_CMD_SET_DSTB: Deep standby, used instead of panel off
+ * @DSI_CMD_SET_DIMMING_OFF: Turn off dimming before panel off
  * @DSI_CMD_SET_MAX
  */
 enum dsi_cmd_set_type {
@@ -310,6 +312,8 @@ enum dsi_cmd_set_type {
 	DSI_CMD_SET_FT8201AB_MASTER,
 	DSI_CMD_SET_FT8201AB_SLAVE,
 	DSI_CMD_SET_FT8201AB_CLIENT,
+	DSI_CMD_SET_DSTB,
+	DSI_CMD_SET_DIMMING_OFF,
 	DSI_CMD_SET_MAX
 };
 
