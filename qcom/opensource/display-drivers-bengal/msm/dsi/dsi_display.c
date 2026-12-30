@@ -839,8 +839,43 @@ exit:
 	return rc;
 }
 
+/*
+ * Some panels have two or three driver chips on one DSI link. Each chip has to
+ * be selected before its status can be read. The client command set selects all
+ * chips again, except on NT36523, where it selects the second one for reading.
+ */
+static int dsi_display_select_chip(struct dsi_display *display,
+		const enum dsi_cmd_set_type *types, int count)
+{
+	int i, rc;
+
+	for (i = 0; i < count; i++) {
+		rc = dsi_panel_send_cmd_set(display->panel, types[i]);
+		if (rc) {
+			DSI_ERR("[%s] failed to select panel chip, type=%d rc=%d\n",
+				display->name, types[i], rc);
+			return rc;
+		}
+	}
+
+	return 0;
+}
+
 static int dsi_display_status_reg_read(struct dsi_display *display)
 {
+	static const enum dsi_cmd_set_type master[] = {
+		DSI_CMD_SET_HX83102E_MASTER,
+		DSI_CMD_SET_NT36523_MASTER,
+		DSI_CMD_SET_FT8201AB_MASTER,
+	};
+	static const enum dsi_cmd_set_type client[] = {
+		DSI_CMD_SET_HX83102E_CLIENT,
+		DSI_CMD_SET_NT36523_CLIENT,
+		DSI_CMD_SET_FT8201AB_CLIENT,
+	};
+	static const enum dsi_cmd_set_type slave[] = {
+		DSI_CMD_SET_FT8201AB_SLAVE,
+	};
 	int rc = 0, i;
 	struct dsi_display_ctrl *m_ctrl, *ctrl;
 
@@ -856,11 +891,36 @@ static int dsi_display_status_reg_read(struct dsi_display *display)
 		}
 	}
 
+	/* A failure here also shows up as a wrong status below */
+	dsi_display_select_chip(display, master, ARRAY_SIZE(master));
+
 	rc = dsi_display_validate_status(m_ctrl, display);
 	if (rc <= 0) {
 		DSI_ERR("[%s] read status failed on master,rc=%d\n",
 		       display->name, rc);
 		goto done;
+	}
+
+	if (dsi_panel_has_cmd_set(display->panel, DSI_CMD_SET_FT8201AB_SLAVE)) {
+		dsi_display_select_chip(display, slave, ARRAY_SIZE(slave));
+
+		rc = dsi_display_validate_status(m_ctrl, display);
+		if (rc <= 0) {
+			DSI_ERR("[%s] read status failed on panel slave,rc=%d\n",
+			       display->name, rc);
+			goto done;
+		}
+	}
+
+	dsi_display_select_chip(display, client, ARRAY_SIZE(client));
+
+	if (dsi_panel_has_cmd_set(display->panel, DSI_CMD_SET_NT36523_CLIENT)) {
+		rc = dsi_display_validate_status(m_ctrl, display);
+		if (rc <= 0) {
+			DSI_ERR("[%s] read status failed on panel client,rc=%d\n",
+			       display->name, rc);
+			goto done;
+		}
 	}
 
 	if (!display->panel->sync_broadcast_en)
