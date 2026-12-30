@@ -1880,6 +1880,8 @@ const char *cmd_set_prop_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-ft8201ab-master-command",
 	"qcom,mdss-dsi-ft8201ab-slave-command",
 	"qcom,mdss-dsi-ft8201ab-client-command",
+	"qcom,mdss-dsi-dstb-command",
+	"qcom,mdss-dsi-diming-off-command",
 };
 
 const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
@@ -1915,6 +1917,8 @@ const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-ft8201ab-master-command-state",
 	"qcom,mdss-dsi-ft8201ab-slave-command-state",
 	"qcom,mdss-dsi-ft8201ab-client-command-state",
+	"qcom,mdss-dsi-dstb-command-state",
+	"qcom,mdss-dsi-diming-off-command-state",
 };
 
 bool dsi_panel_has_cmd_set(struct dsi_panel *panel, enum dsi_cmd_set_type type)
@@ -4908,6 +4912,13 @@ int dsi_panel_pre_disable(struct dsi_panel *panel)
 		goto error;
 	}
 
+	rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_DIMMING_OFF);
+	if (rc) {
+		DSI_ERR("[%s] failed to send DSI_CMD_SET_DIMMING_OFF cmds, rc=%d\n",
+		       panel->name, rc);
+		goto error;
+	}
+
 error:
 	mutex_unlock(&panel->panel_lock);
 	return rc;
@@ -4939,7 +4950,9 @@ int dsi_panel_disable(struct dsi_panel *panel)
 			panel->power_mode == SDE_MODE_DPMS_LP2))
 			dsi_pwr_panel_regulator_mode_set(&panel->power_info,
 				"ibb", REGULATOR_MODE_STANDBY);
-		rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_OFF);
+		rc = dsi_panel_tx_cmd_set(panel,
+				dsi_panel_has_cmd_set(panel, DSI_CMD_SET_DSTB) ?
+				DSI_CMD_SET_DSTB : DSI_CMD_SET_OFF);
 		if (rc) {
 			/*
 			 * Sending panel off commands may fail when  DSI
