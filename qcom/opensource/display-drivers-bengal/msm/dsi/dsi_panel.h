@@ -255,6 +255,9 @@ struct dsi_panel {
 	bool ulps_suspend_enabled;
 	bool allow_phy_power_off;
 	bool reset_gpio_always_on;
+	bool keep_supplies_on_resume;
+	bool supplies_kept_on;
+	bool wake_on_touch;
 	atomic_t esd_recovery_pending;
 
 	bool is_twm_en;
