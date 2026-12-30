@@ -9,6 +9,8 @@
 #include <linux/gpio.h>
 #include <linux/of_gpio.h>
 #include <linux/pwm.h>
+#include <linux/input/sec_touch_panel.h>
+#include <linux/soc/qcom/panel_event_notifier.h>
 #include <video/mipi_display.h>
 
 #include "dsi_panel.h"
@@ -351,9 +353,42 @@ static int dsi_panel_set_pinctrl_state(struct dsi_panel *panel, bool enable)
 }
 
 
+/*
+ * In-cell touch chips lose their firmware when the panel is reset. Tell the
+ * touch driver to load it now, instead of after the panel is turned on.
+ */
+static void dsi_panel_notify_reset(struct dsi_panel *panel)
+{
+	struct panel_event_notification notification = {
+		.notif_type = DRM_PANEL_EVENT_UNBLANK,
+		.panel = &panel->drm_panel,
+	};
+
+	panel_event_notification_trigger(PANEL_EVENT_NOTIFICATION_PRIMARY,
+			&notification);
+}
+
 static int dsi_panel_power_on(struct dsi_panel *panel)
 {
 	int rc = 0;
+
+	if (panel->reset_gpio_always_on &&
+			gpio_is_valid(panel->reset_config.reset_gpio)) {
+		gpio_set_value(panel->reset_config.reset_gpio, 0);
+		usleep_range(5000, 5100);
+	}
+
+	if (panel->supplies_kept_on) {
+		panel->supplies_kept_on = false;
+
+		/* FT8201AB does not want a power cycle here */
+		if (panel->keep_supplies_on_resume)
+			goto enable_gpio;
+
+		(void)dsi_panel_set_pinctrl_state(panel, false);
+		(void)dsi_pwr_enable_regulator(&panel->power_info, false);
+		usleep_range(10000, 10100);
+	}
 
 	rc = dsi_pwr_enable_regulator(&panel->power_info, true);
 	if (rc) {
@@ -362,6 +397,7 @@ static int dsi_panel_power_on(struct dsi_panel *panel)
 		goto exit;
 	}
 
+enable_gpio:
 	rc = dsi_panel_set_pinctrl_state(panel, true);
 	if (rc) {
 		DSI_ERR("[%s] failed to set pinctrl, rc=%d\n", panel->name, rc);
@@ -373,6 +409,8 @@ static int dsi_panel_power_on(struct dsi_panel *panel)
 		DSI_ERR("[%s] failed to reset panel, rc=%d\n", panel->name, rc);
 		goto error_disable_gpio;
 	}
+
+	dsi_panel_notify_reset(panel);
 
 	goto exit;
 
@@ -416,6 +454,11 @@ static int dsi_panel_power_off(struct dsi_panel *panel)
 		if (rc)
 			DSI_WARN("set dir for panel test gpio failed rc=%d\n",
 				 rc);
+	}
+
+	if (panel->wake_on_touch) {
+		panel->supplies_kept_on = true;
+		return rc;
 	}
 
 	rc = dsi_panel_set_pinctrl_state(panel, false);
@@ -2240,6 +2283,9 @@ static int dsi_panel_parse_misc_features(struct dsi_panel *panel)
 
 	panel->reset_gpio_always_on = utils->read_bool(utils->data,
 			"qcom,platform-reset-gpio-always-on");
+
+	panel->keep_supplies_on_resume = utils->read_bool(utils->data,
+			"qcom,mdss-dsi-ft8201ab-flag");
 
 	panel->skip_panel_off = utils->read_bool(utils->data,
 			"qcom,skip-panel-power-off");
@@ -4951,8 +4997,17 @@ int dsi_panel_disable(struct dsi_panel *panel)
 	}
 	mutex_lock(&panel->panel_lock);
 
+	panel->wake_on_touch = false;
+
 	/* Avoid sending panel off commands when ESD recovery is underway */
 	if (!atomic_read(&panel->esd_recovery_pending)) {
+		/*
+		 * Double tap to wake needs the panel powered, and not in deep
+		 * standby.
+		 */
+		panel->wake_on_touch = sec_touch_gesture_enabled() &&
+			dsi_panel_has_cmd_set(panel, DSI_CMD_SET_DSTB);
+
 		/*
 		 * Need to set IBB/AB regulator mode to STANDBY,
 		 * if panel is going off from AOD mode.
@@ -4963,7 +5018,8 @@ int dsi_panel_disable(struct dsi_panel *panel)
 			dsi_pwr_panel_regulator_mode_set(&panel->power_info,
 				"ibb", REGULATOR_MODE_STANDBY);
 		rc = dsi_panel_tx_cmd_set(panel,
-				dsi_panel_has_cmd_set(panel, DSI_CMD_SET_DSTB) ?
+				dsi_panel_has_cmd_set(panel, DSI_CMD_SET_DSTB) &&
+				!panel->wake_on_touch ?
 				DSI_CMD_SET_DSTB : DSI_CMD_SET_OFF);
 		if (rc) {
 			/*
