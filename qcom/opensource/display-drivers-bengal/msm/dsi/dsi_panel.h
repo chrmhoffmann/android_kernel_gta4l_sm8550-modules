@@ -353,6 +353,10 @@ int dsi_panel_post_enable(struct dsi_panel *panel);
 
 int dsi_panel_pre_disable(struct dsi_panel *panel);
 
+bool dsi_panel_has_cmd_set(struct dsi_panel *panel, enum dsi_cmd_set_type type);
+
+int dsi_panel_send_cmd_set(struct dsi_panel *panel, enum dsi_cmd_set_type type);
+
 int dsi_panel_disable(struct dsi_panel *panel);
 
 int dsi_panel_unprepare(struct dsi_panel *panel);

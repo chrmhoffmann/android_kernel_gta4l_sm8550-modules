@@ -268,6 +268,13 @@ enum dsi_dyn_clk_feature_type {
  * @DSI_CMD_SET_POST_TIMING_SWITCH:        Post timing switch
  * @DSI_CMD_SET_QSYNC_ON                   Enable qsync mode
  * @DSI_CMD_SET_QSYNC_OFF                  Disable qsync mode
+ * @DSI_CMD_SET_HX83102E_MASTER: Select the master chip of a HX83102E panel
+ * @DSI_CMD_SET_HX83102E_CLIENT: Select the client chip of a HX83102E panel
+ * @DSI_CMD_SET_NT36523_MASTER: Select the master chip of a NT36523 panel
+ * @DSI_CMD_SET_NT36523_CLIENT: Select the client chip of a NT36523 panel
+ * @DSI_CMD_SET_FT8201AB_MASTER: Select the master chip of a FT8201AB panel
+ * @DSI_CMD_SET_FT8201AB_SLAVE: Select the slave chip of a FT8201AB panel
+ * @DSI_CMD_SET_FT8201AB_CLIENT: Select the client chip of a FT8201AB panel
  * @DSI_CMD_SET_MAX
  */
 enum dsi_cmd_set_type {
@@ -296,6 +303,13 @@ enum dsi_cmd_set_type {
 	DSI_CMD_SET_POST_TIMING_SWITCH,
 	DSI_CMD_SET_QSYNC_ON,
 	DSI_CMD_SET_QSYNC_OFF,
+	DSI_CMD_SET_HX83102E_MASTER,
+	DSI_CMD_SET_HX83102E_CLIENT,
+	DSI_CMD_SET_NT36523_MASTER,
+	DSI_CMD_SET_NT36523_CLIENT,
+	DSI_CMD_SET_FT8201AB_MASTER,
+	DSI_CMD_SET_FT8201AB_SLAVE,
+	DSI_CMD_SET_FT8201AB_CLIENT,
 	DSI_CMD_SET_MAX
 };
 
