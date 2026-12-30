@@ -571,6 +571,10 @@ static int dsi_panel_update_backlight(struct dsi_panel *panel,
 		dsi->mode_flags |= MIPI_DSI_MODE_LPM;
 	}
 
+	/* FT8201AB takes bits 11:4 in the first byte and bits 3:0 in the second */
+	if (panel->bl_config.bl_ft8201ab_dbv)
+		bl_lvl = ((bl_lvl & 0x0f) << 8) | ((bl_lvl & 0xff0) >> 4);
+
 	if (panel->bl_config.bl_inverted_dbv)
 		bl_lvl = (((bl_lvl & 0xff) << 8) | (bl_lvl >> 8));
 
@@ -2593,8 +2597,16 @@ static int dsi_panel_parse_bl_config(struct dsi_panel *panel)
 		panel->bl_config.brightness_max_level = val;
 	}
 
+	rc = utils->read_u32(utils->data, "qcom,mdss-brightness-default-level",
+		&val);
+	if (rc || val > panel->bl_config.brightness_max_level)
+		val = panel->bl_config.brightness_max_level;
+	panel->bl_config.brightness_default_level = val;
+
 	panel->bl_config.bl_inverted_dbv = utils->read_bool(utils->data,
 		"qcom,mdss-dsi-bl-inverted-dbv");
+	panel->bl_config.bl_ft8201ab_dbv = utils->read_bool(utils->data,
+		"qcom,mdss-dsi-bl-ft8201ab-dbv");
 
 	state = utils->get_property(utils->data, "qcom,bl-dsc-cmd-state", NULL);
 	if (!state || !strcmp(state, "dsi_hs_mode"))
