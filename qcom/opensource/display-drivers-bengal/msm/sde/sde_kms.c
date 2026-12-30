@@ -4725,6 +4725,9 @@ static int _sde_kms_get_splash_data(struct sde_splash_data *data)
 	}
 
 	node = of_find_node_by_name(parent, node_name);
+	if (!node)
+		/* Older bootloaders only fill in the node with this name */
+		node = of_find_node_by_name(NULL, "cont_splash_region");
 	if (!node) {
 		SDE_DEBUG("failed to find node %s\n", node_name);
 		return -EINVAL;
