@@ -6,6 +6,7 @@
 #if defined(CONFIG_FSM_MISC)
 #include "fsm_public.h"
 #include <linux/uaccess.h>
+#include <linux/uaccess.h>
 #include <linux/module.h>
 #include <linux/moduleparam.h>
 #include <linux/miscdevice.h>
@@ -55,9 +56,9 @@ static int fsm_misc_check_params(unsigned int cmd, unsigned long arg)
 	}
 
 	if (_IOC_DIR(cmd) & _IOC_READ) {
-		ret = !access_ok(VERIFY_WRITE, (void __user *)arg, _IOC_SIZE(cmd));
+		ret = !access_ok((void __user *)arg, _IOC_SIZE(cmd));
 	} else if (_IOC_DIR(cmd) & _IOC_WRITE) {
-		ret = !access_ok(VERIFY_READ, (void __user *)arg, _IOC_SIZE(cmd));
+		ret = !access_ok((void __user *)arg, _IOC_SIZE(cmd));
 	}
 
 	return (ret ? -EFAULT : 0);
