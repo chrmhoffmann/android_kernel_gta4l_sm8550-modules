@@ -17,7 +17,6 @@ static struct regulator *g_fsm_vdd = NULL;
 #endif
 //bug 538153, baoshulin@wingtech.com, 20200310, add mmitest and smartpa info
 #include <sound/soc.h>
-extern int smartpa_type;
 
 static DEFINE_MUTEX(g_fsm_mutex);
 static struct device *g_fsm_pdev = NULL;
@@ -471,7 +470,6 @@ static int fsm_i2c_probe(struct i2c_client *i2c,
 	}
     else{ //bug 538153, baoshulin@wingtech.com, 20200310, add mmitest and smartpa info
 		pr_info("%s audiock fsm detect device seccess\n",__func__);
-		smartpa_type =snd_soc_set_smartpa_type("fsm_i2c_probe",FS18XX);
 	}
 
 #if !defined(CONFIG_FSM_CODEC)

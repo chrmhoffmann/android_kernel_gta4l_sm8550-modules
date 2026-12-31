@@ -12,7 +12,6 @@
 #endif
 
 //bug 538153, baoshulin@wingtech.com, 20200310, add mmitest and smartpa info
-#include <linux/hardware_info.h>
 
 #define CRC16_TABLE_SIZE      256
 #define CRC16_POLY_NOMIAL     0xA001
@@ -961,11 +960,9 @@ void fsm_firmware_show(uint16_t id)
     if(0x06 == chipid && chipver > 0)
     {
         snprintf(fsm_name,sizeof(fsm_name),"FS1818U");
-        hardwareinfo_set_prop(HARDWARE_SMARTPA, fsm_name);
         return;
     }
     pr_err("%s fsm id:0x%x  chipid:0x%x chipver:0x%x",__func__,id,chipid,chipver);
-    hardwareinfo_set_prop(HARDWARE_SMARTPA,"unknown");
 }
 EXPORT_SYMBOL(fsm_firmware_show);
 
@@ -1335,7 +1332,7 @@ int fsm_write_preset_eq(fsm_dev_t *fsm_dev,
 	}
 	dev_list = fsm_dev->dev_list;
 	if ((dev_list->eq_scenes & scene) == 0) {
-		pr_addr(warning, "eq_scenes:%04X unmatched scene:%04X",
+		pr_addr(warn, "eq_scenes:%04X unmatched scene:%04X",
 				dev_list->eq_scenes,scene);
 		return 0;
 	}
@@ -1662,7 +1659,7 @@ static int fsm_set_threshold(fsm_dev_t *fsm_dev,
 	}
 	ret = fsm_reg_read(fsm_dev, REG(FSM_OTPPG1W2), &value);
 	if (ret || value == 0) {
-		pr_warning("use default rs_trim value");
+		pr_warn("use default rs_trim value");
 		value = FSM_RS_TRIM_DEFAULT;
 	}
 	fsm_dev->rstrim = value;
@@ -1776,7 +1773,7 @@ int fsm_check_otp(fsm_dev_t *fsm_dev)
 	if (count > 0 && count < fsm_dev->compat.otp_max_count) {
 		fsm_set_threshold(fsm_dev, re25, FSM_DATA_TYPE_RE25);
 	} else if (count == 0) {
-		pr_addr(warning, "not calibrate yet");
+		pr_addr(warn, "not calibrate yet");
 	}
 	else {
 		pr_addr(err, "got something wrong");
@@ -2342,7 +2339,7 @@ void fsm_set_volume(int volume)
 	}
 	fsm_mutex_lock();
 	if (volume < 0 || volume > FSM_VOLUME_MAX) {
-		pr_warning("invalid volume: %d, default 0dB", volume);
+		pr_warn("invalid volume: %d, default 0dB", volume);
 		volume = FSM_VOLUME_MAX;
 	}
 	cfg->volume = volume;
