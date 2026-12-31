@@ -99,4 +99,13 @@
 #define SNDRV_COMPRESS_LOW_LATENCY_MODE	1
 #endif
 
+/* Removed from the 5.15 include/sound/soc-dapm.h */
+#ifndef SND_SOC_DAPM_MICBIAS_E
+#define SND_SOC_DAPM_MICBIAS_E(wname, wreg, wshift, winvert, wevent, wflags) \
+{	.id = snd_soc_dapm_micbias, .name = wname, \
+	SND_SOC_DAPM_INIT_REG_VAL(wreg, wshift, winvert), \
+	.kcontrol_news = NULL, .num_kcontrols = 0, \
+	.event = wevent, .event_flags = wflags}
+#endif
+
 #endif /* _AUDIO_QCOM_5_15_COMPAT_H */
