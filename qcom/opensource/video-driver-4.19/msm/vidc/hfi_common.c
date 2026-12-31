@@ -112,10 +112,6 @@ static int power_stage = 6;
 module_param(power_stage, int, 0644);
 MODULE_PARM_DESC(power_stage, "Power-on stop stage (1=vote_buses, 2=regulators, 3=reset_ahb2axi, 4=clks, 5=scale_clks, 6=full)");
 
-static int mvs0_bcr_reset = 1;
-module_param(mvs0_bcr_reset, int, 0644);
-MODULE_PARM_DESC(mvs0_bcr_reset, "Pulse VIDEO_CC_MVS0_BCR (0xF0D14) in reset_ahb2axi_bridge (0=off, 1=on)");
-
 static int enable_hw_pc = 1;
 module_param(enable_hw_pc, int, 0644);
 MODULE_PARM_DESC(enable_hw_pc, "Call __enable_hw_power_collapse after FW auth (0=off, 1=on)");
@@ -129,9 +125,9 @@ static struct icc_path *vidc_pas_crypto_bw_enable(struct device *dev)
 	struct icc_path *path;
 	int rc;
 
-	path = icc_get(dev, VIDC_515_ICC_MASTER_CRYPTO, VIDC_515_ICC_SLAVE_EBI1);
+	path = of_icc_get(dev, "crypto-ddr");
 	if (IS_ERR_OR_NULL(path)) {
-		pr_warn("msm_vidc: crypto_ddr icc_get(31->512) unavailable rc=%ld (continuing)\n",
+		pr_warn("msm_vidc: crypto-ddr path unavailable rc=%ld (continuing)\n",
 			IS_ERR(path) ? PTR_ERR(path) : -ENODEV);
 		return NULL;
 	}
@@ -150,7 +146,7 @@ static void vidc_pas_crypto_bw_disable(struct icc_path *path)
 
 static void *vidc_pas_load_fw(struct device *dev, const char *fw_name)
 {
-	struct device_node *pil_np = NULL, *mem_np = NULL;
+	struct device_node *mem_np;
 	const struct firmware *fw = NULL;
 	struct icc_path *crypto_path = NULL;
 	struct resource res = {0};
@@ -161,21 +157,8 @@ static void *vidc_pas_load_fw(struct device *dev, const char *fw_name)
 	void *virt = NULL;
 	int rc;
 
-	for_each_compatible_node(pil_np, NULL, "qcom,pil-tz-generic") {
-		const char *name = NULL;
-		if (!of_property_read_string(pil_np, "qcom,firmware-name", &name) &&
-		    !strcmp(name, fw_name ? fw_name : "venus"))
-			break;
-	}
-	if (!pil_np) {
-		d_vpr_e("%s: failed to find DT pil node for %s\n",
-			__func__, fw_name ? fw_name : "venus");
-		return ERR_PTR(-ENODEV);
-	}
-
-	of_property_read_u32(pil_np, "qcom,pas-id", &pas_id);
-	mem_np = of_parse_phandle(pil_np, "memory-region", 0);
-	of_node_put(pil_np);
+	of_property_read_u32(dev->of_node, "pas-id", &pas_id);
+	mem_np = of_parse_phandle(dev->of_node, "memory-region", 0);
 	if (!mem_np) {
 		d_vpr_e("%s: missing memory-region for %s\n", __func__, fw_name);
 		return ERR_PTR(-EINVAL);
@@ -3703,25 +3686,6 @@ static inline int __init_clocks(struct venus_hfi_device *device)
 	venus_hfi_for_each_clock(device, cl) {
 		if (!cl->clk) {
 			cl->clk = clk_get(&device->res->pdev->dev, cl->name);
-			if (!IS_ERR_OR_NULL(cl->clk) && !strcmp(cl->name, "gcc_video_axi0") &&
-			    strcmp(__clk_get_name(cl->clk), "gcc_video_axi0_clk") != 0) {
-				struct device_node *gcc_np = of_find_compatible_node(NULL, NULL, "qcom,gcc-sm8250");
-				if (gcc_np) {
-					struct of_phandle_args clkspec = {
-						.np = gcc_np,
-						.args_count = 1,
-						.args = { 197 }, /* 5.15 GCC_VIDEO_AXI0_CLK */
-					};
-					struct clk *fixed = of_clk_get_from_provider(&clkspec);
-					of_node_put(gcc_np);
-					if (!IS_ERR_OR_NULL(fixed)) {
-						pr_info("msm_vidc: remapped gcc_video_axi0 %s -> %s\n",
-							__clk_get_name(cl->clk), __clk_get_name(fixed));
-						clk_put(cl->clk);
-						cl->clk = fixed;
-					}
-				}
-			}
 			if (IS_ERR_OR_NULL(cl->clk)) {
 				d_vpr_e("Failed to get clock: %s\n", cl->name);
 				rc = PTR_ERR(cl->clk) ?
@@ -3860,16 +3824,6 @@ int __reset_ahb2axi_bridge_common(struct venus_hfi_device *device, u32 sid)
 		pr_info("msm_vidc: reset[%d] %s done\n", i, rname ? rname : "?");
 	}
 
-	if (mvs0_bcr_reset) {
-		u32 bcr_before = __read_register(device, 0x000F0D14, sid);
-
-		__write_register(device, 0x000F0D14, 0x1, sid);
-		usleep_range(150, 250);
-		__write_register(device, 0x000F0D14, 0x0, sid);
-		pr_info("msm_vidc: pulsed MVS0_BCR (0xF0D14) before=%#x after=%#x\n",
-			bcr_before, __read_register(device, 0x000F0D14, sid));
-	}
-
 	return 0;
 
 failed_to_reset:
@@ -3979,8 +3933,7 @@ static int __init_bus(struct venus_hfi_device *device)
 				continue;
 			}
 		}
-		bus->client = vidc_icc_bus_register(&device->res->pdev->dev, bus->master, bus->slave,
-				bus->name);
+		bus->client = vidc_icc_bus_register(bus->dev, bus->name);
 		if (IS_ERR_OR_NULL(bus->client)) {
 			rc = PTR_ERR(bus->client) ?
 				PTR_ERR(bus->client) : -EBADHANDLE;

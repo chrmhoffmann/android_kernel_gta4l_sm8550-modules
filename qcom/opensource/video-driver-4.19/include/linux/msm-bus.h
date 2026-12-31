@@ -10,35 +10,16 @@
 #include <linux/string.h>
 #include <linux/types.h>
 
-/* 4.19 Kona msm-bus-ids.h constants */
-#define VIDC_419_BUS_MASTER_AMPSS_M0    1
-#define VIDC_419_BUS_MASTER_VIDEO_P0    63
-#define VIDC_419_BUS_MASTER_LLCC        129
-#define VIDC_419_BUS_SLAVE_EBI_CH0      512
-#define VIDC_419_BUS_SLAVE_VENUS_CFG    596
-#define VIDC_419_BUS_SLAVE_LLCC         770
-
-/* 5.15 qcom,kona.h interconnect node IDs (qnoc_kona) */
-#define VIDC_515_ICC_MASTER_APPSS_PROC  2
-#define VIDC_515_ICC_MASTER_LLCC        3
-#define VIDC_515_ICC_MASTER_VIDEO_P0    28
-#define VIDC_515_ICC_MASTER_CRYPTO      31
-#define VIDC_515_ICC_SLAVE_EBI1         512
-#define VIDC_515_ICC_SLAVE_VENUS_CFG    549
-#define VIDC_515_ICC_SLAVE_LLCC         558
-
 struct msm_bus_client_handle {
 	struct icc_path *path;
 	char name[32];
-	int src_id;
-	int dst_id;
 };
 
+/* @dev: device of the bus node, its interconnects property has the path */
 static inline struct msm_bus_client_handle *
-vidc_icc_bus_register(struct device *dev, u32 mas, u32 slv, const char *name)
+vidc_icc_bus_register(struct device *dev, const char *name)
 {
 	struct msm_bus_client_handle *cl;
-	int src = -1, dst = -1;
 
 	cl = kzalloc(sizeof(*cl), GFP_KERNEL);
 	if (!cl)
@@ -46,50 +27,15 @@ vidc_icc_bus_register(struct device *dev, u32 mas, u32 slv, const char *name)
 
 	strscpy(cl->name, name ? name : "vidc-bus", sizeof(cl->name));
 
-	if (mas == VIDC_419_BUS_MASTER_AMPSS_M0 &&
-	    slv == VIDC_419_BUS_SLAVE_VENUS_CFG) {
-		src = VIDC_515_ICC_MASTER_APPSS_PROC;
-		dst = VIDC_515_ICC_SLAVE_VENUS_CFG;
-	} else if (mas == VIDC_419_BUS_MASTER_LLCC &&
-		   slv == VIDC_419_BUS_SLAVE_EBI_CH0) {
-		src = VIDC_515_ICC_MASTER_LLCC;
-		dst = VIDC_515_ICC_SLAVE_EBI1;
-	} else if (mas == VIDC_419_BUS_MASTER_VIDEO_P0 &&
-		   slv == VIDC_419_BUS_SLAVE_LLCC) {
-		src = VIDC_515_ICC_MASTER_VIDEO_P0;
-		dst = VIDC_515_ICC_SLAVE_LLCC;
-	} else if (mas == VIDC_419_BUS_MASTER_VIDEO_P0 &&
-		   slv == VIDC_419_BUS_SLAVE_EBI_CH0) {
-		src = VIDC_515_ICC_MASTER_VIDEO_P0;
-		dst = VIDC_515_ICC_SLAVE_EBI1;
-	}
+	cl->path = of_icc_get(dev, NULL);
+	if (IS_ERR_OR_NULL(cl->path)) {
+		int rc = cl->path ? PTR_ERR(cl->path) : -ENODEV;
 
-	cl->src_id = src;
-	cl->dst_id = dst;
-
-	if (src > 0 && dst > 0) {
-		struct icc_path *path = icc_get(dev, src, dst);
-		if (IS_ERR_OR_NULL(path)) {
-			pr_err("msm_vidc: icc_get(%s, %d->%d) failed: %ld\n",
-			       cl->name, src, dst,
-			       IS_ERR(path) ? PTR_ERR(path) : -ENODEV);
-			cl->path = NULL;
-		} else {
-			cl->path = path;
-			pr_info("msm_vidc: icc_get(%s, %d->%d) ok\n",
-				cl->name, src, dst);
-		}
-	} else {
-		pr_warn("msm_vidc: unmapped 4.19 bus %s (%u->%u)\n",
-			cl->name, mas, slv);
+		pr_err("msm_vidc: no path for bus %s: %d\n", cl->name, rc);
+		kfree(cl);
+		return ERR_PTR(rc);
 	}
 	return cl;
-}
-
-static inline struct msm_bus_client_handle *
-msm_bus_scale_register(u32 mas, u32 slv, char *name, bool active_only)
-{
-	return vidc_icc_bus_register(NULL, mas, slv, name);
 }
 
 static inline void msm_bus_scale_unregister(struct msm_bus_client_handle *cl)

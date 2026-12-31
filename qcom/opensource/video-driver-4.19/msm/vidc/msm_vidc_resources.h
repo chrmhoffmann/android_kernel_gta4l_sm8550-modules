@@ -79,8 +79,6 @@ struct clock_set {
 
 struct bus_info {
 	char *name;
-	int master;
-	int slave;
 	unsigned int range[2];
 	struct device *dev;
 	struct msm_bus_client_handle *client;
