@@ -452,6 +452,28 @@ static long dsi_pll_pclk_round_rate(struct clk_hw *hw, unsigned long rate,
 	return pll_res->pclk_rate;
 }
 
+/* Rate of the bit clock that the bootloader has set */
+static u64 dsi_pll_14nm_bitclk_recalc_rate(struct dsi_pll_resource *pll)
+{
+	u64 ref_clk = pll->vco_ref_clk_rate;
+	u64 vco_rate;
+	u32 dec, frac, pll_post_div;
+
+	dec = DSI_PLL_REG_R(pll->pll_base, PLL_DEC_START) & 0xff;
+
+	frac = DSI_PLL_REG_R(pll->pll_base, PLL_DIV_FRAC_START1) & 0xff;
+	frac |= (DSI_PLL_REG_R(pll->pll_base, PLL_DIV_FRAC_START2) & 0xff) << 8;
+	frac |= (DSI_PLL_REG_R(pll->pll_base, PLL_DIV_FRAC_START3) & 0xf) << 16;
+
+	vco_rate = ref_clk * dec + ((ref_clk * frac) >> 20);
+
+	pll_post_div = dsi_pll_get_pll_post_div(pll);
+	if (!pll_post_div)
+		return 0;
+
+	return div_u64(vco_rate, pll_post_div);
+}
+
 static unsigned long dsi_pll_byteclk_recalc_rate(struct clk_hw *hw,
 		unsigned long parent_rate)
 {
@@ -460,7 +482,14 @@ static unsigned long dsi_pll_byteclk_recalc_rate(struct clk_hw *hw,
 
 	pll = byte_pll->priv;
 
-	return pll->byteclk_rate;
+	/*
+	 * Recalc rate is also called during clock registration. No rate is set
+	 * then, so calculate the one of the bootloader for continuous splash.
+	 */
+	if (pll->byteclk_rate)
+		return pll->byteclk_rate;
+
+	return div_u64(dsi_pll_14nm_bitclk_recalc_rate(pll), 8);
 }
 
 static unsigned long dsi_pll_pclk_recalc_rate(struct clk_hw *hw,
@@ -468,10 +497,22 @@ static unsigned long dsi_pll_pclk_recalc_rate(struct clk_hw *hw,
 {
 	struct dsi_pll_clk *pix_pll = to_pll_clk_hw(hw);
 	struct dsi_pll_resource *pll = NULL;
+	u32 pclk_div;
 
 	pll = pix_pll->priv;
 
-	return pll->pclk_rate;
+	if (pll->pclk_rate)
+		return pll->pclk_rate;
+
+	pclk_div = dsi_pll_get_pclk_div(pll);
+	if (!pclk_div)
+		return 0;
+
+	/* dsiclk_sel = 1 divides by two */
+	if (dsi_pll_get_dsi_clk(pll))
+		pclk_div *= 2;
+
+	return div_u64(dsi_pll_14nm_bitclk_recalc_rate(pll), pclk_div);
 }
 
 static const struct clk_ops pll_byteclk_ops = {
