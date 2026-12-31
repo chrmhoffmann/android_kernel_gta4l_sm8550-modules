@@ -14,12 +14,28 @@
 #include <linux/list.h>
 #include <linux/dma-mapping.h>
 #include <linux/dma-buf.h>
+#include <linux/dma-heap.h>
+#include <linux/dma-buf-map.h>
+#include <linux/fs.h>
 #include <linux/platform_device.h>
 #include <linux/of_device.h>
 #include <linux/export.h>
-#include <linux/ion_kernel.h>
 #include <ipc/apr.h>
 #include <dsp/msm_audio_ion.h>
+
+/*
+ * 5.15 port: ION (linux/ion_kernel.h, ion_alloc(), ION_HEAP(),
+ * ION_FLAG_CACHED) is gone. Buffers are allocated from the in-tree
+ * DMA-BUF system heaps. Stock code allocated uncached (flags=0), so
+ * "system-uncached" is preferred with fallback to "system". The
+ * ION_FLAG_CACHED wire value (1) is retained for dma_buf_get_flags()
+ * results: heaps without a get_flags op leave flags at 0, i.e.
+ * uncached, matching the old behavior.
+ */
+#define ION_FLAG_CACHED	1
+
+#define MSM_AUDIO_SYSTEM_HEAP_NAME		"system"
+#define MSM_AUDIO_SYSTEM_UNCACHED_HEAP_NAME	"system-uncached"
 
 #define MSM_AUDIO_ION_PROBED (1 << 0)
 
@@ -235,6 +251,7 @@ static void *msm_audio_ion_map_kernel(struct dma_buf *dma_buf)
 {
 	int rc = 0;
 	void *addr = NULL;
+	struct dma_buf_map map = DMA_BUF_MAP_INIT_VADDR(NULL);
 	struct msm_audio_alloc_data *alloc_data = NULL;
 
 	rc = dma_buf_begin_cpu_access(dma_buf, DMA_BIDIRECTIONAL);
@@ -243,12 +260,14 @@ static void *msm_audio_ion_map_kernel(struct dma_buf *dma_buf)
 		goto exit;
 	}
 
-	addr = dma_buf_vmap(dma_buf);
-	if (!addr) {
+	rc = dma_buf_vmap(dma_buf, &map);
+	if (rc) {
 		pr_err("%s: kernel mapping of dma_buf failed\n",
 		       __func__);
+		dma_buf_end_cpu_access(dma_buf, DMA_BIDIRECTIONAL);
 		goto exit;
 	}
+	addr = map.vaddr;
 
 	/*
 	 * TBD: remove the below section once new API
@@ -272,6 +291,7 @@ static int msm_audio_ion_unmap_kernel(struct dma_buf *dma_buf)
 {
 	int rc = 0;
 	void *vaddr = NULL;
+	struct dma_buf_map map;
 	struct msm_audio_alloc_data *alloc_data = NULL;
 	struct device *cb_dev = msm_audio_ion_data.cb_dev;
 
@@ -295,7 +315,8 @@ static int msm_audio_ion_unmap_kernel(struct dma_buf *dma_buf)
 		goto err;
 	}
 
-	dma_buf_vunmap(dma_buf, vaddr);
+	dma_buf_map_set_vaddr(&map, vaddr);
+	dma_buf_vunmap(dma_buf, &map);
 
 	rc = dma_buf_end_cpu_access(dma_buf, DMA_BIDIRECTIONAL);
 	if (rc) {
@@ -351,6 +372,29 @@ static u32 msm_audio_ion_get_smmu_sid_mode32(void)
 }
 
 /**
+ * msm_audio_heap_alloc -
+ *        5.15 replacement for ion_alloc(): allocate from the in-tree
+ *        DMA-BUF system heaps, preferring uncached to match the stock
+ *        flags=0 (uncached) allocations.
+ */
+static struct dma_buf *msm_audio_heap_alloc(size_t len)
+{
+	struct dma_heap *heap;
+	struct dma_buf *dmabuf;
+
+	heap = dma_heap_find(MSM_AUDIO_SYSTEM_UNCACHED_HEAP_NAME);
+	if (!heap)
+		heap = dma_heap_find(MSM_AUDIO_SYSTEM_HEAP_NAME);
+	if (!heap)
+		return ERR_PTR(-ENODEV);
+
+	dmabuf = dma_heap_buffer_alloc(heap, len, O_RDWR, 0);
+	dma_heap_put(heap);
+
+	return dmabuf;
+}
+
+/**
  * msm_audio_ion_alloc -
  *        Allocs ION memory for given client name
  *
@@ -379,11 +423,10 @@ int msm_audio_ion_alloc(struct dma_buf **dma_buf, size_t bufsz,
 
 	if (msm_audio_ion_data.smmu_enabled == true) {
 		pr_debug("%s: system heap is used\n", __func__);
-		*dma_buf = ion_alloc(bufsz, ION_HEAP(ION_SYSTEM_HEAP_ID), 0);
 	} else {
 		pr_debug("%s: audio heap is used\n", __func__);
-		*dma_buf = ion_alloc(bufsz, ION_HEAP(ION_AUDIO_HEAP_ID), 0);
 	}
+	*dma_buf = msm_audio_heap_alloc(bufsz);
 	if (IS_ERR_OR_NULL((void *)(*dma_buf))) {
 		if (IS_ERR((void *)(*dma_buf)))
 			err_ion_ptr = PTR_ERR((int *)(*dma_buf));

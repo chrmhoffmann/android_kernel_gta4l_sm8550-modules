@@ -5,6 +5,7 @@
  */
 
 #include <linux/gpio.h>
+#include <linux/gpio/driver.h>
 #include <linux/io.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -22,8 +23,11 @@
 #include <linux/pm_runtime.h>
 #include <dsp/audio_notifier.h>
 
-#include "core.h"
-#include "pinctrl-utils.h"
+/* 5.15: drivers/pinctrl private core.h/pinctrl-utils.h are not available
+ * to external modules. pinconf_generic_dt_node_to_map_group() and
+ * pinconf_generic_dt_free_map() are public in pinconf-generic.h, and
+ * pinctrl descriptor access below goes through driver state via
+ * pinctrl_dev_get_drvdata() instead of pctldev->desc. */
 
 #define LPI_AUTO_SUSPEND_DELAY           100 /* delay in msec */
 #define LPI_AUTO_SUSPEND_DELAY_ERROR     1   /* delay in msec */
@@ -119,6 +123,10 @@ struct lpi_gpio_state {
 	struct mutex         slew_access_lock;
 	bool core_hw_vote_status;
 	struct mutex        core_hw_vote_lock;
+	/* 5.15: local copies replacing pctldev->desc access */
+	struct pinctrl_pin_desc *pindesc;
+	struct lpi_gpio_pad *pads;
+	unsigned int npins;
 };
 
 static const char *const lpi_gpio_groups[] = {
@@ -206,13 +214,17 @@ err:
 static int lpi_gpio_get_groups_count(struct pinctrl_dev *pctldev)
 {
 	/* Every PIN is a group */
-	return pctldev->desc->npins;
+	struct lpi_gpio_state *state = pinctrl_dev_get_drvdata(pctldev);
+
+	return state->npins;
 }
 
 static const char *lpi_gpio_get_group_name(struct pinctrl_dev *pctldev,
 					   unsigned int pin)
 {
-	return pctldev->desc->pins[pin].name;
+	struct lpi_gpio_state *state = pinctrl_dev_get_drvdata(pctldev);
+
+	return state->pindesc[pin].name;
 }
 
 static int lpi_gpio_get_group_pins(struct pinctrl_dev *pctldev,
@@ -220,7 +232,9 @@ static int lpi_gpio_get_group_pins(struct pinctrl_dev *pctldev,
 				   const unsigned int **pins,
 				   unsigned int *num_pins)
 {
-	*pins = &pctldev->desc->pins[pin].number;
+	struct lpi_gpio_state *state = pinctrl_dev_get_drvdata(pctldev);
+
+	*pins = &state->pindesc[pin].number;
 	*num_pins = 1;
 	return 0;
 }
@@ -230,7 +244,7 @@ static const struct pinctrl_ops lpi_gpio_pinctrl_ops = {
 	.get_group_name		= lpi_gpio_get_group_name,
 	.get_group_pins		= lpi_gpio_get_group_pins,
 	.dt_node_to_map		= pinconf_generic_dt_node_to_map_group,
-	.dt_free_map		= pinctrl_utils_free_map,
+	.dt_free_map		= pinconf_generic_dt_free_map,
 };
 
 static int lpi_gpio_get_functions_count(struct pinctrl_dev *pctldev)
@@ -249,18 +263,21 @@ static int lpi_gpio_get_function_groups(struct pinctrl_dev *pctldev,
 					const char *const **groups,
 					unsigned *const num_qgroups)
 {
+	struct lpi_gpio_state *state = pinctrl_dev_get_drvdata(pctldev);
+
 	*groups = lpi_gpio_groups;
-	*num_qgroups = pctldev->desc->npins;
+	*num_qgroups = state->npins;
 	return 0;
 }
 
 static int lpi_gpio_set_mux(struct pinctrl_dev *pctldev, unsigned int function,
 			    unsigned int pin)
 {
+	struct lpi_gpio_state *state = pinctrl_dev_get_drvdata(pctldev);
 	struct lpi_gpio_pad *pad;
 	unsigned int val;
 
-	pad = pctldev->desc->pins[pin].drv_data;
+	pad = state->pindesc[pin].drv_data;
 
 	if (pad != NULL) {
 		pad->function = function;
@@ -284,10 +301,11 @@ static int lpi_config_get(struct pinctrl_dev *pctldev,
 			  unsigned int pin, unsigned long *config)
 {
 	unsigned int param = pinconf_to_config_param(*config);
+	struct lpi_gpio_state *state = pinctrl_dev_get_drvdata(pctldev);
 	struct lpi_gpio_pad *pad;
 	unsigned int arg;
 
-	pad = pctldev->desc->pins[pin].drv_data;
+	pad = state->pindesc[pin].drv_data;
 
 	switch (param) {
 	case PIN_CONFIG_BIAS_DISABLE:
@@ -322,19 +340,19 @@ static unsigned int lpi_drive_to_regval(u32 arg)
 static int lpi_config_set(struct pinctrl_dev *pctldev, unsigned int pin,
 			  unsigned long *configs, unsigned int nconfs)
 {
+	struct lpi_gpio_state *state = pinctrl_dev_get_drvdata(pctldev);
 	struct lpi_gpio_pad *pad;
 	unsigned int param, arg;
 	int i, ret = 0;
 	volatile unsigned long val;
-	struct lpi_gpio_state *state = dev_get_drvdata(pctldev->dev);
 
-	pad = pctldev->desc->pins[pin].drv_data;
+	pad = state->pindesc[pin].drv_data;
 
 	for (i = 0; i < nconfs; i++) {
 		param = pinconf_to_config_param(configs[i]);
 		arg = pinconf_to_config_argument(configs[i]);
 
-		dev_dbg(pctldev->dev, "%s: param: %d arg: %d pin: %d\n",
+		dev_dbg(state->dev, "%s: param: %d arg: %d pin: %d\n",
 			__func__, param, arg, pin);
 
 		switch (param) {
@@ -363,12 +381,12 @@ static int lpi_config_set(struct pinctrl_dev *pctldev, unsigned int pin,
 		case PIN_CONFIG_SLEW_RATE:
 			if (pad->slew_base == NULL ||
 				pad->slew_offset == LPI_SLEW_OFFSET_INVALID) {
-				dev_dbg(pctldev->dev, "%s: invalid slew settings for pin: %d\n",
+				dev_dbg(state->dev, "%s: invalid slew settings for pin: %d\n",
 					__func__, pin);
 				goto set_gpio;
 			}
 			if (arg > LPI_SLEW_RATE_MAX) {
-				dev_err(pctldev->dev, "%s: invalid slew rate %u for pin: %d\n",
+				dev_err(state->dev, "%s: invalid slew rate %u for pin: %d\n",
 					__func__, arg, pin);
 				goto set_gpio;
 			}
@@ -454,7 +472,7 @@ static int lpi_gpio_get(struct gpio_chip *chip, unsigned int pin)
 	struct lpi_gpio_pad *pad;
 	int value;
 
-	pad = state->ctrl->desc->pins[pin].drv_data;
+	pad = state->pads + pin;
 
 	value = lpi_gpio_read(pad, LPI_GPIO_REG_VAL_CTL);
 	return value;
@@ -591,8 +609,8 @@ static void lpi_gpio_dbg_show_one(struct seq_file *s,
 	};
 
 	pctldev = pctldev ? : state->ctrl;
-	pindesc = pctldev->desc->pins[offset];
-	pad = pctldev->desc->pins[offset].drv_data;
+	pindesc = state->pindesc[offset];
+	pad = state->pindesc[offset].drv_data;
 	ctl_reg = lpi_gpio_read(pad, LPI_GPIO_REG_DIR_CTL);
 	is_out = (ctl_reg & LPI_GPIO_REG_DIR_MASK) >> LPI_GPIO_REG_DIR_SHIFT;
 	ctl_reg = lpi_gpio_read(pad, LPI_GPIO_REG_VAL_CTL);
@@ -739,6 +757,9 @@ static int lpi_pinctrl_probe(struct platform_device *pdev)
 	}
 
 	state->base = lpi_base;
+	state->pindesc = pindesc;
+	state->pads = pads;
+	state->npins = npins;
 
 	for (i = 0; i < npins; i++, pindesc++) {
 		pad = &pads[i];

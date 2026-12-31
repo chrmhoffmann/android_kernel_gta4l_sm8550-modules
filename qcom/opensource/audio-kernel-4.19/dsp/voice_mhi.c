@@ -90,7 +90,10 @@ static struct voice_mhi voice_mhi_lcl;
 static int voice_mhi_pcie_up_callback(struct mhi_device *,
 					const struct mhi_device_id *);
 static void voice_mhi_pcie_down_callback(struct mhi_device *);
-static void voice_mhi_pcie_status_callback(struct mhi_device *, enum MHI_CB);
+/* 5.15: enum MHI_CB renamed to enum mhi_callback; the MHI_VOTE_DEVICE
+ * vote argument to mhi_device_get_sync()/mhi_device_put() is gone. */
+static void voice_mhi_pcie_status_callback(struct mhi_device *,
+					   enum mhi_callback);
 static int32_t voice_mhi_apr_callback(struct apr_client_data *data, void *priv);
 static int voice_mhi_notifier_service_cb(struct notifier_block *nb,
 					 unsigned long opcode, void *ptr);
@@ -345,15 +348,28 @@ unlock:
 	return ret;
 }
 
+static struct device *voice_mhi_get_dma_dev(struct mhi_device *mhi_dev)
+{
+	if (!mhi_dev)
+		return NULL;
+	/* 5.15 upstream MHI sets client dev.parent to virtual mhiN controller
+	 * device (no dma_mask); actual PCIe DMA/SMMU device is cntrl_dev. */
+	if (mhi_dev->mhi_cntrl && mhi_dev->mhi_cntrl->cntrl_dev)
+		return mhi_dev->mhi_cntrl->cntrl_dev;
+	if (mhi_dev->dev.parent && mhi_dev->dev.parent->parent)
+		return mhi_dev->dev.parent->parent;
+	return mhi_dev->dev.parent;
+}
+
 static void voice_mhi_map_pcie_and_send(struct work_struct *work)
 {
 	dma_addr_t iova, phys_addr;
 	uint32_t mem_size;
-	struct device *md;
+	struct device *dma_dev;
 
 	mutex_lock(&voice_mhi_lcl.mutex);
 	if (voice_mhi_lcl.mhi_dev) {
-		md = &voice_mhi_lcl.mhi_dev->dev;
+		dma_dev = voice_mhi_get_dma_dev(voice_mhi_lcl.mhi_dev);
 	} else {
 		pr_err("%s: MHI device handle is NULL\n", __func__);
 		goto err;
@@ -361,10 +377,10 @@ static void voice_mhi_map_pcie_and_send(struct work_struct *work)
 
 	phys_addr = voice_mhi_lcl.dev_info.phys_addr.base;
 	mem_size = voice_mhi_lcl.dev_info.iova_pcie.size;
-	if (md) {
-		iova = dma_map_resource(md->parent, phys_addr, mem_size,
+	if (dma_dev) {
+		iova = dma_map_resource(dma_dev, phys_addr, mem_size,
 					DMA_BIDIRECTIONAL, 0);
-		if (dma_mapping_error(md->parent, iova)) {
+		if (dma_mapping_error(dma_dev, iova)) {
 			pr_err("%s: dma_mapping_error\n", __func__);
 			goto err;
 		}
@@ -398,7 +414,8 @@ static void voice_mhi_register_apr_and_send(struct work_struct *work)
 	mutex_lock(&voice_mhi_lcl.mutex);
 	if (q6core_is_adsp_ready()) {
 		if (VOICE_MHI_STATE_CHECK(voice_mhi_lcl.voice_mhi_state,
-				VOICE_MHI_SDX_UP)) {
+				VOICE_MHI_SDX_UP) &&
+				voice_mhi_lcl.dev_info.iova_pcie.base) {
 			mutex_unlock(&voice_mhi_lcl.mutex);
 			voice_mhi_set_mailbox_memory_config();
 			return;
@@ -427,19 +444,23 @@ static int voice_mhi_pcie_up_callback(struct mhi_device *voice_mhi_dev,
 static void voice_mhi_pcie_down_callback(struct mhi_device *voice_mhi_dev)
 {
 	dma_addr_t iova;
-	struct device *md = NULL;
+	uint32_t mem_size;
+	struct device *dma_dev = NULL;
 
 	mutex_lock(&voice_mhi_lcl.mutex);
 
 	if (voice_mhi_lcl.mhi_dev)
-		md = &voice_mhi_lcl.mhi_dev->dev;
+		dma_dev = voice_mhi_get_dma_dev(voice_mhi_lcl.mhi_dev);
 
 	VOICE_MHI_STATE_RESET(voice_mhi_lcl.voice_mhi_state, VOICE_MHI_SDX_UP);
 	iova = voice_mhi_lcl.dev_info.iova_pcie.base;
+	mem_size = voice_mhi_lcl.dev_info.iova_pcie.size;
 
-	if (md)
-		dma_unmap_resource(md->parent, iova, PAGE_SIZE,
+	if (dma_dev && iova && !dma_mapping_error(dma_dev, iova) && mem_size) {
+		dma_unmap_resource(dma_dev, iova, mem_size,
 				   DMA_BIDIRECTIONAL, 0);
+		voice_mhi_lcl.dev_info.iova_pcie.base = 0;
+	}
 
 	voice_mhi_lcl.mhi_dev = NULL;
 	voice_mhi_lcl.vote_count = 0;
@@ -447,7 +468,7 @@ static void voice_mhi_pcie_down_callback(struct mhi_device *voice_mhi_dev)
 }
 
 static void voice_mhi_pcie_status_callback(struct mhi_device *voice_mhi_dev,
-					enum MHI_CB mhi_cb)
+					enum mhi_callback mhi_cb)
 {
 
 }

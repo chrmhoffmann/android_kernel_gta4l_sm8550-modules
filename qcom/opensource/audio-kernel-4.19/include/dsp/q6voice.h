@@ -461,6 +461,7 @@ struct vss_icommon_cmd_set_param {
 	uint8_t param_data[0];
 } __packed;
 
+
 /* TO MVM commands */
 #define VSS_IMVM_CMD_CREATE_PASSIVE_CONTROL_SESSION	0x000110FF
 /**< No payload. Wait for APRV2_IBASIC_RSP_RESULT response. */

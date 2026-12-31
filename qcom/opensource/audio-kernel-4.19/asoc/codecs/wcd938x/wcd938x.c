@@ -12,15 +12,21 @@
 #include <linux/kernel.h>
 #include <linux/component.h>
 #include <sound/soc.h>
+#include <audio-qcom-compat.h>
+#include <dt-bindings/sound/audio-codec-port-types.h>
+#define snd_soc_component_read32 snd_soc_component_read
 #include <sound/tlv.h>
+#include <linux/mod_devicetable.h>
+#include <linux/irqdomain.h>
+
 #include <soc/soundwire.h>
+#include <soc/regmap-swr.h>
 #include <linux/regmap.h>
 #include <sound/soc.h>
 #include <sound/soc-dapm.h>
 #include <asoc/wcdcal-hwdep.h>
 #include <asoc/msm-cdc-pinctrl.h>
 #include <asoc/msm-cdc-supply.h>
-#include <dt-bindings/sound/audio-codec-port-types.h>
 
 #include "internal.h"
 #include "wcd938x-registers.h"
@@ -216,6 +222,8 @@ static int wcd938x_set_swr_clk_rate(struct snd_soc_component *component,
 
 static int wcd938x_init_reg(struct snd_soc_component *component)
 {
+
+
 	snd_soc_component_update_bits(component, WCD938X_SLEEP_CTL, 0x0E, 0x0E);
 	snd_soc_component_update_bits(component, WCD938X_SLEEP_CTL, 0x80, 0x80);
 	/* 1 msec delay as per HW requirement */
@@ -276,6 +284,7 @@ static int wcd938x_init_reg(struct snd_soc_component *component)
 				WCD938X_DIGITAL_EFUSE_REG_30) & 0x07) << 1));
 	snd_soc_component_update_bits(component,
 				WCD938X_HPH_SURGE_HPHLR_SURGE_EN, 0xC0, 0xC0);
+
 
 	return 0;
 }
@@ -378,12 +387,10 @@ static int wcd938x_parse_port_mapping(struct device *dev,
 
 	for (i = 0; i < map_length; i++) {
 		port_num = dt_array[NUM_SWRS_DT_PARAMS * i];
-
 		if (port_num >= MAX_PORT || ch_iter >= MAX_CH_PER_PORT) {
 			dev_err(dev, "%s: Invalid port or channel number\n", __func__);
 			goto err_pdata_fail;
 		}
-
 		slave_port_type = dt_array[NUM_SWRS_DT_PARAMS * i + 1];
 		ch_mask = dt_array[NUM_SWRS_DT_PARAMS * i + 2];
 		ch_rate = dt_array[NUM_SWRS_DT_PARAMS * i + 3];
@@ -1389,6 +1396,7 @@ static int wcd938x_codec_enable_dmic(struct snd_soc_dapm_widget *w,
 		/* enable clock scaling */
 		snd_soc_component_update_bits(component,
 				WCD938X_DIGITAL_CDC_DMIC_CTL, 0x06, 0x06);
+
 		wcd938x_tx_connect_port(component, DMIC0 + (w->shift), 0, true);
 		break;
 	case SND_SOC_DAPM_POST_PMD:
@@ -2867,19 +2875,19 @@ static const struct snd_soc_dapm_widget wcd938x_dapm_widgets[] = {
 				wcd938x_tx_swr_ctrl, SND_SOC_DAPM_PRE_PMU |
 				SND_SOC_DAPM_POST_PMD),
 	/* micbias widgets*/
-	SND_SOC_DAPM_MICBIAS_E("MIC BIAS1", SND_SOC_NOPM, 0, 0,
+	SND_SOC_DAPM_SUPPLY("MIC BIAS1", SND_SOC_NOPM, 0, 0,
 				wcd938x_codec_enable_micbias,
 				SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
 				SND_SOC_DAPM_POST_PMD),
-	SND_SOC_DAPM_MICBIAS_E("MIC BIAS2", SND_SOC_NOPM, 0, 0,
+	SND_SOC_DAPM_SUPPLY("MIC BIAS2", SND_SOC_NOPM, 0, 0,
 				wcd938x_codec_enable_micbias,
 				SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
 				SND_SOC_DAPM_POST_PMD),
-	SND_SOC_DAPM_MICBIAS_E("MIC BIAS3", SND_SOC_NOPM, 0, 0,
+	SND_SOC_DAPM_SUPPLY("MIC BIAS3", SND_SOC_NOPM, 0, 0,
 				wcd938x_codec_enable_micbias,
 				SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
 				SND_SOC_DAPM_POST_PMD),
-	SND_SOC_DAPM_MICBIAS_E("MIC BIAS4", SND_SOC_NOPM, 0, 0,
+	SND_SOC_DAPM_SUPPLY("MIC BIAS4", SND_SOC_NOPM, 0, 0,
 				wcd938x_codec_enable_micbias,
 				SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
 				SND_SOC_DAPM_POST_PMD),
@@ -2971,19 +2979,19 @@ static const struct snd_soc_dapm_widget wcd938x_dapm_widgets[] = {
 	SND_SOC_DAPM_OUTPUT("HPHR"),
 
 	/* micbias pull up widgets*/
-	SND_SOC_DAPM_MICBIAS_E("VA MIC BIAS1", SND_SOC_NOPM, 0, 0,
+	SND_SOC_DAPM_SUPPLY("VA MIC BIAS1", SND_SOC_NOPM, 0, 0,
 				wcd938x_codec_enable_micbias_pullup,
 				SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
 				SND_SOC_DAPM_POST_PMD),
-	SND_SOC_DAPM_MICBIAS_E("VA MIC BIAS2", SND_SOC_NOPM, 0, 0,
+	SND_SOC_DAPM_SUPPLY("VA MIC BIAS2", SND_SOC_NOPM, 0, 0,
 				wcd938x_codec_enable_micbias_pullup,
 				SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
 				SND_SOC_DAPM_POST_PMD),
-	SND_SOC_DAPM_MICBIAS_E("VA MIC BIAS3", SND_SOC_NOPM, 0, 0,
+	SND_SOC_DAPM_SUPPLY("VA MIC BIAS3", SND_SOC_NOPM, 0, 0,
 				wcd938x_codec_enable_micbias_pullup,
 				SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
 				SND_SOC_DAPM_POST_PMD),
-	SND_SOC_DAPM_MICBIAS_E("VA MIC BIAS4", SND_SOC_NOPM, 0, 0,
+	SND_SOC_DAPM_SUPPLY("VA MIC BIAS4", SND_SOC_NOPM, 0, 0,
 				wcd938x_codec_enable_micbias_pullup,
 				SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
 				SND_SOC_DAPM_POST_PMD),
@@ -3194,7 +3202,7 @@ int wcd938x_info_create_codec_entry(struct snd_info_entry *codec_root,
 		return 0;
 	}
 	card = component->card;
-	priv->entry = snd_info_create_subdir(codec_root->module,
+	priv->entry = snd_info_create_module_entry(codec_root->module,
 					     "wcd938x", codec_root);
 	if (!priv->entry) {
 		dev_dbg(component->dev, "%s: failed to create wcd938x entry\n",
@@ -3643,6 +3651,10 @@ static int wcd938x_bind(struct device *dev)
 	struct wcd938x_pdata *pdata = dev_get_platdata(dev);
 	struct wcd938x_priv *wcd938x = dev_get_drvdata(dev);
 
+	dev_info(dev, "sm8250_audio: phase_wcd938x_bind_enter dev=%s\n",
+		 dev_name(dev));
+	msleep(50);
+
 	/*
 	 * Add 5msec delay to provide sufficient time for
 	 * soundwire auto enumeration of slave devices as
@@ -3654,6 +3666,9 @@ static int wcd938x_bind(struct device *dev)
 	if (ret) {
 		dev_err(dev, "%s: Slave bind failed, ret = %d\n",
 			__func__, ret);
+		dev_info(dev, "sm8250_audio: phase_wcd938x_bind_exit dev=%s rc=%d\n",
+			 dev_name(dev), ret);
+		msleep(50);
 		return ret;
 	}
 
@@ -3726,11 +3741,17 @@ static int wcd938x_bind(struct device *dev)
 		goto err_irq;
 	}
 
+	dev_info(dev, "sm8250_audio: phase_wcd938x_bind_exit dev=%s rc=%d\n",
+		 dev_name(dev), ret);
+	msleep(50);
 	return ret;
 err_irq:
 	wcd_irq_exit(&wcd938x->irq_info, wcd938x->virq);
 err:
 	component_unbind_all(dev, wcd938x);
+	dev_info(dev, "sm8250_audio: phase_wcd938x_bind_exit dev=%s rc=%d\n",
+		 dev_name(dev), ret);
+	msleep(50);
 	return ret;
 }
 
@@ -3825,10 +3846,16 @@ static int wcd938x_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	int ret;
 
+	dev_info(dev, "sm8250_audio: phase_wcd938x_probe_enter dev=%s\n",
+		 dev_name(dev));
+	msleep(50);
+
 	wcd938x = devm_kzalloc(dev, sizeof(struct wcd938x_priv),
 				GFP_KERNEL);
-	if (!wcd938x)
-		return -ENOMEM;
+	if (!wcd938x) {
+		ret = -ENOMEM;
+		goto err;
+	}
 
 	dev_set_drvdata(dev, wcd938x);
 	wcd938x->dev = dev;
@@ -3836,7 +3863,8 @@ static int wcd938x_probe(struct platform_device *pdev)
 	pdata = wcd938x_populate_dt_data(dev);
 	if (!pdata) {
 		dev_err(dev, "%s: Fail to obtain platform data\n", __func__);
-		return -EINVAL;
+		ret = -EINVAL;
+		goto err;
 	}
 	dev->platform_data = pdata;
 
@@ -3846,32 +3874,36 @@ static int wcd938x_probe(struct platform_device *pdev)
 	if (!wcd938x->supplies) {
 		dev_err(dev, "%s: Cannot init wcd supplies\n",
 			__func__);
-		return ret;
+		goto err;
 	}
 
 	plat_data = dev_get_platdata(dev->parent);
 	if (!plat_data) {
 		dev_err(dev, "%s: platform data from parent is NULL\n",
 			__func__);
-		return -EINVAL;
+		ret = -EINVAL;
+		goto err;
 	}
 	wcd938x->handle = (void *)plat_data->handle;
 	if (!wcd938x->handle) {
 		dev_err(dev, "%s: handle is NULL\n", __func__);
-		return -EINVAL;
+		ret = -EINVAL;
+		goto err;
 	}
 
 	wcd938x->update_wcd_event = plat_data->update_wcd_event;
 	if (!wcd938x->update_wcd_event) {
 		dev_err(dev, "%s: update_wcd_event api is null!\n",
 			__func__);
-		return -EINVAL;
+		ret = -EINVAL;
+		goto err;
 	}
 	wcd938x->register_notifier = plat_data->register_notifier;
 	if (!wcd938x->register_notifier) {
 		dev_err(dev, "%s: register_notifier api is null!\n",
 			__func__);
-		return -EINVAL;
+		ret = -EINVAL;
+		goto err;
 	}
 
 	ret = msm_cdc_enable_static_supplies(&pdev->dev, wcd938x->supplies,
@@ -3880,7 +3912,7 @@ static int wcd938x_probe(struct platform_device *pdev)
 	if (ret) {
 		dev_err(dev, "%s: wcd static supply enable failed!\n",
 			__func__);
-		return ret;
+		goto err;
 	}
 
 	ret = wcd938x_parse_port_mapping(dev, "qcom,rx_swr_ch_map",
@@ -3902,12 +3934,19 @@ static int wcd938x_probe(struct platform_device *pdev)
 
 	wcd938x->wakeup = wcd938x_wakeup;
 
-	return component_master_add_with_match(dev,
+	ret = component_master_add_with_match(dev,
 					&wcd938x_comp_ops, match);
+	dev_info(dev, "sm8250_audio: phase_wcd938x_probe_exit dev=%s rc=%d\n",
+		 dev_name(dev), ret);
+	msleep(50);
+	return ret;
 
 err_lock_init:
 	mutex_destroy(&wcd938x->micb_lock);
 err:
+	dev_info(dev, "sm8250_audio: phase_wcd938x_probe_exit dev=%s rc=%d\n",
+		 dev_name(dev), ret);
+	msleep(50);
 	return ret;
 }
 

@@ -22,6 +22,7 @@
 #include <ipc/apr.h>
 #include "adsp_err.h"
 
+
 #define TIMEOUT_MS 1000
 
 #define RESET_COPP_ID 99
@@ -111,6 +112,7 @@ struct adm_ctl {
 
 static struct adm_ctl			this_adm;
 
+
 struct adm_multi_ch_map {
 	bool set_channel_map;
 	char channel_mapping[PCM_FORMAT_MAX_NUM_CHANNEL_V8];
@@ -138,6 +140,8 @@ static struct adm_multi_ch_map port_channel_map[AFE_MAX_PORTS];
 static int adm_get_parameters[MAX_COPPS_PER_PORT * ADM_GET_PARAMETER_LENGTH];
 static int adm_module_topo_list[MAX_COPPS_PER_PORT *
 				ADM_GET_TOPO_MODULE_INSTANCE_LIST_LENGTH];
+
+
 static struct mutex dts_srs_lock;
 
 void msm_dts_srs_acquire_lock(void)
@@ -213,6 +217,7 @@ int adm_get_default_copp_idx(int port_id)
 	return -EINVAL;
 }
 EXPORT_SYMBOL(adm_get_default_copp_idx);
+
 
 int adm_get_topology_for_port_from_copp_id(int port_id, int copp_id)
 {
@@ -2639,6 +2644,7 @@ static int adm_arrange_mch_map_v8(
 		} else if (channel_mode == 4) {
 			ep_payload->dev_channel_mapping[0] = PCM_CHANNEL_FL;
 			ep_payload->dev_channel_mapping[1] = PCM_CHANNEL_FR;
+			/*Add for TDM with 4 speakers */
 			ep_payload->dev_channel_mapping[2] = PCM_CHANNEL_LS;
 			ep_payload->dev_channel_mapping[3] = PCM_CHANNEL_RS;
 		} else if (channel_mode == 5) {
@@ -2794,6 +2800,7 @@ static int adm_arrange_mch_ep2_map_v8(
 	} else if (channel_mode == 4) {
 		ep_payload->dev_channel_mapping[0] = PCM_CHANNEL_FL;
 		ep_payload->dev_channel_mapping[1] = PCM_CHANNEL_FR;
+		/*Add for TDM audio bringup*/
 		ep_payload->dev_channel_mapping[2] = PCM_CHANNEL_LS;
 		ep_payload->dev_channel_mapping[3] = PCM_CHANNEL_RS;
 	} else if (channel_mode == 5) {
@@ -3014,6 +3021,8 @@ exit:
  *
  * Returns 0 on success or error on failure
  */
+
+
 int adm_open(int port_id, int path, int rate, int channel_mode, int topology,
 	     int perf_mode, uint16_t bit_width, int app_type, int acdb_id,
 	     int session_type, uint32_t passthr_mode)
@@ -3105,6 +3114,7 @@ int adm_open(int port_id, int path, int rate, int channel_mode, int topology,
 		pr_debug("%s: ffecns port id =%x\n", __func__,
 				this_adm.ffecns_port_id);
 	}
+
 
 	if (topology == VPM_TX_VOICE_SMECNS_V2_COPP_TOPOLOGY ||
 	    topology == VPM_TX_VOICE_FLUENCE_SM_COPP_TOPOLOGY)
@@ -4421,6 +4431,7 @@ int adm_set_volume(int port_id, int copp_idx, int volume)
 }
 EXPORT_SYMBOL(adm_set_volume);
 
+
 /**
  * adm_set_softvolume -
  *        command to set softvolume
@@ -5485,6 +5496,7 @@ done:
 }
 EXPORT_SYMBOL(adm_get_doa_tracking_mon);
 
+
 int __init adm_init(void)
 {
 	int i = 0, j;
@@ -5512,6 +5524,7 @@ int __init adm_init(void)
 	this_adm.sourceTrackingData.memmap.kvaddr = NULL;
 	this_adm.sourceTrackingData.memmap.paddr = 0;
 	this_adm.sourceTrackingData.apr_cmd_status = -1;
+
 
 	return 0;
 }

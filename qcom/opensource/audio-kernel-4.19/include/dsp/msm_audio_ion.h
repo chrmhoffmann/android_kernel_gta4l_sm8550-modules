@@ -7,7 +7,6 @@
 #define _LINUX_MSM_AUDIO_ION_H
 #include <dsp/q6asm-v2.h>
 #include <sound/pcm.h>
-#include <linux/msm_ion.h>
 #include <linux/dma-mapping.h>
 
 enum {

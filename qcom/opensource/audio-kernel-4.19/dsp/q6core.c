@@ -1176,21 +1176,32 @@ bool q6core_is_adsp_ready(void)
 	ocm_core_open();
 	if (q6core_lcl.core_handle_q) {
 		q6core_lcl.bus_bw_resp_received = 0;
+		pr_info("q6core: core_send opcode=0x%x handle=%d\n",
+			hdr.opcode, 1);
 		rc = apr_send_pkt(q6core_lcl.core_handle_q, (uint32_t *)&hdr);
+		pr_info("q6core: core_send_rc rc=%d\n", rc);
 		if (rc < 0) {
 			pr_err_ratelimited("%s: Get ADSP state APR packet send event %d\n",
 				__func__, rc);
+			pr_info("q6core: core_reply rc=%d param=%d ret=%d abort=1\n",
+				rc, q6core_lcl.param, 0);
 			goto bail;
 		}
 
 		rc = wait_event_timeout(q6core_lcl.bus_bw_req_wait,
 					(q6core_lcl.bus_bw_resp_received == 1),
 					msecs_to_jiffies(Q6_READY_TIMEOUT_MS));
+		pr_info("q6core: core_wait_rc rc=%d resp=%d\n", rc,
+			q6core_lcl.bus_bw_resp_received);
 		if (rc > 0 && q6core_lcl.bus_bw_resp_received) {
 			/* ensure to read updated param by callback thread */
 			rmb();
 			ret = !!q6core_lcl.param;
 		}
+		pr_info("q6core: core_reply rc=%d param=%d ret=%d\n", rc,
+			q6core_lcl.param, ret);
+	} else {
+		pr_info("q6core: core_no_handle\n");
 	}
 bail:
 	pr_debug("%s: leave, rc %d, adsp ready %d\n", __func__, rc, ret);
@@ -1198,6 +1209,7 @@ bail:
 	return ret;
 }
 EXPORT_SYMBOL(q6core_is_adsp_ready);
+
 
 int q6core_create_lpass_npa_client(uint32_t node_id, char *client_name,
 				   uint32_t *client_handle)
@@ -2079,12 +2091,57 @@ static int q6core_probe(struct platform_device *pdev)
 {
 	int32_t avs_state = 0;
 	int rc = 0;
+	struct device_node *child;
 
 	rc = q6core_is_avs_up(&avs_state);
+	dev_info(&pdev->dev, "q6core: q6core_probe avs_up rc=%d state=%d\n",
+		 rc, avs_state);
 	if (rc < 0)
 		goto err;
 	q6core_lcl.avs_state = avs_state;
-	rc = of_platform_populate(pdev->dev.of_node, NULL, NULL, &pdev->dev);
+	dev_info(&pdev->dev, "q6core: q6core_nested_populate_enter node=%pOF\n",
+		 pdev->dev.of_node);
+	/*
+	 * v2.7 diagnostic: instantiate the direct children one at a time so a
+	 * wedge inside a child probe is named by its enter marker instead of
+	 * being hidden inside one opaque of_platform_populate() call.
+	 *
+	 * This is the strict direct-child subset of
+	 * of_platform_populate(root, NULL, NULL, parent): skip nodes without a
+	 * compatible property, skip OF_POPULATED_BUS nodes, create one
+	 * platform device per remaining child (no recursion when matches is
+	 * NULL), and mark the root OF_POPULATED_BUS afterwards.  The nested
+	 * call is executing inside the outer of_platform_populate()'s
+	 * device_links_supplier_sync_state_pause() window, so the nested
+	 * pause/resume pair is a no-op there (defer_sync_state_count 2->1,
+	 * no deferred_sync flush); the outer call still performs the single
+	 * resume.  No other populate semantics change.
+	 */
+	for_each_available_child_of_node(pdev->dev.of_node, child) {
+		struct platform_device *cdev;
+
+		dev_info(&pdev->dev,
+			 "q6core: q6core_child_enter name=%pOFn\n", child);
+		if (!of_get_property(child, "compatible", NULL) ||
+		    of_node_check_flag(child, OF_POPULATED_BUS)) {
+			dev_info(&pdev->dev,
+				 "q6core: q6core_child_exit name=%pOFn dev=0 rc=0\n",
+				 child);
+			continue;
+		}
+		dev_info(&pdev->dev,
+			 "q6core: of_create_enter name=%pOFn\n", child);
+		cdev = of_platform_device_create(child, NULL, &pdev->dev);
+		dev_info(&pdev->dev,
+			 "q6core: of_create_exit name=%pOFn dev=%d\n",
+			 child, cdev ? 1 : 0);
+		dev_info(&pdev->dev,
+			 "q6core: q6core_child_exit name=%pOFn dev=%d rc=0\n",
+			 child, cdev ? 1 : 0);
+	}
+	of_node_set_flag(pdev->dev.of_node, OF_POPULATED_BUS);
+	dev_info(&pdev->dev, "q6core: q6core_nested_populate_return rc=%d\n",
+		 rc);
 	if (rc) {
 		dev_err(&pdev->dev, "%s: failed to add child nodes, rc=%d\n",
 			__func__, rc);

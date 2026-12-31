@@ -19,6 +19,7 @@
 #include <linux/of_gpio.h>
 #include <linux/pm_runtime.h>
 #include <linux/of.h>
+
 #include <soc/soundwire.h>
 #include <soc/swr-common.h>
 #include <linux/regmap.h>
@@ -636,7 +637,8 @@ static int swr_master_bulk_write(struct swr_mstr_ctrl *swrm, u32 *reg_addr,
 		 * Reduce sleep from 100us to 50us to meet KPIs
 		 * This still meets the hardware spec
 		 */
-			usleep_range(50, 55);
+			// overflow/underflow causing headset det issues
+			usleep_range(10, 12);
 			if (reg_addr[i] == SWRM_CMD_FIFO_WR_CMD)
 				swrm_wait_for_fifo_avail(swrm,
 							 SWRM_WR_CHECK_AVAIL);
@@ -1767,7 +1769,6 @@ static void swrm_enable_slave_irq(struct swr_mstr_ctrl *swrm)
 {
 	int i;
 	int status = 0;
-	u32 temp;
 
 	status = swr_master_read(swrm, SWRM_MCP_SLV_STATUS);
 	if (!status) {
@@ -1777,16 +1778,9 @@ static void swrm_enable_slave_irq(struct swr_mstr_ctrl *swrm)
 	}
 	dev_dbg(swrm->dev, "%s: slave status: 0x%x\n", __func__, status);
 	for (i = 0; i < (swrm->master.num_dev + 1); i++) {
-		if (status & SWRM_MCP_SLV_STATUS_MASK) {
-			if (!swrm->clk_stop_wakeup) {
-				swrm_cmd_fifo_rd_cmd(swrm, &temp, i, 0x0,
-					SWRS_SCP_INT_STATUS_CLEAR_1, 1);
-				swrm_cmd_fifo_wr_cmd(swrm, 0xFF, i, 0x0,
-					SWRS_SCP_INT_STATUS_CLEAR_1);
-			}
+		if (status & SWRM_MCP_SLV_STATUS_MASK)
 			swrm_cmd_fifo_wr_cmd(swrm, 0x4, i, 0x0,
-					SWRS_SCP_INT_STATUS_MASK_1);
-		}
+						SWRS_SCP_INT_STATUS_MASK_1);
 		status >>= 2;
 	}
 }
@@ -2588,6 +2582,9 @@ static int swrm_probe(struct platform_device *pdev)
 	u32 swrm_hw_ver = 0;
 
 	/* Allocate soundwire master driver structure */
+	dev_info(&pdev->dev, "sm8250_audio: phase_swrm_probe_enter dev=%s\n",
+		 dev_name(&pdev->dev));
+	msleep(50);
 	swrm = devm_kzalloc(&pdev->dev, sizeof(struct swr_mstr_ctrl),
 			GFP_KERNEL);
 	if (!swrm) {
@@ -2784,9 +2781,10 @@ static int swrm_probe(struct platform_device *pdev)
 	swrm->wlock_holders = 0;
 	swrm->pm_state = SWRM_PM_SLEEPABLE;
 	init_waitqueue_head(&swrm->pm_wq);
-	pm_qos_add_request(&swrm->pm_qos_req,
-			   PM_QOS_CPU_DMA_LATENCY,
-			   PM_QOS_DEFAULT_VALUE);
+	/* 5.15: legacy pm_qos_* API removed; cpu_latency_qos_* is the
+	 * CPU DMA latency class. */
+	cpu_latency_qos_add_request(&swrm->pm_qos_req,
+				    PM_QOS_DEFAULT_VALUE);
 
 	for (i = 0 ; i < SWR_MSTR_PORT_LEN; i++)
 		INIT_LIST_HEAD(&swrm->mport_cfg[i].port_req_list);
@@ -2866,8 +2864,31 @@ static int swrm_probe(struct platform_device *pdev)
 	 */
 	swr_master_add_boarddevices(&swrm->master);
 	mutex_lock(&swrm->mlock);
-	swrm_clk_request(swrm, true);
+	dev_info(&pdev->dev,
+		 "sm8250_audio: phase_swr_clock_req stage=enter dev=%s rc=pending\n",
+		 dev_name(&pdev->dev));
+	ret = swrm_clk_request(swrm, true);
+	dev_info(&pdev->dev,
+		 "sm8250_audio: phase_swr_clock_req stage=return dev=%s rc=%d\n",
+		 dev_name(&pdev->dev), ret);
+	if (ret < 0) {
+		dev_err(&pdev->dev,
+			"sm8250_audio: phase_swr_clk_guard dev=%s rc=%d deferring probe before version read\n",
+			dev_name(&pdev->dev), ret);
+		msleep(50);
+		mutex_unlock(&swrm->mlock);
+		ret = -EPROBE_DEFER;
+		goto err_mstr_init_fail;
+	}
+	dev_info(&pdev->dev,
+		 "sm8250_audio: phase_swr_first_reg_access stage=enter dev=%s addr=0x0 route=%s rc=pending\n",
+		 dev_name(&pdev->dev), swrm->read ? "callback" : "ahb");
+	msleep(50);
 	swrm_hw_ver = swr_master_read(swrm, SWRM_COMP_HW_VERSION);
+	dev_info(&pdev->dev,
+		 "sm8250_audio: phase_swr_first_reg_access stage=return dev=%s addr=0x0 route=%s rc=0 value=0x%x\n",
+		 dev_name(&pdev->dev), swrm->read ? "callback" : "ahb",
+		 swrm_hw_ver);
 	if (swrm->version != swrm_hw_ver)
 		dev_info(&pdev->dev,
 			 "%s: version specified in dtsi: 0x%x not match with HW read version 0x%x\n",
@@ -2925,6 +2946,9 @@ static int swrm_probe(struct platform_device *pdev)
 	swrm->event_notifier.notifier_call  = swrm_event_notify;
 	msm_aud_evt_register_client(&swrm->event_notifier);
 
+	dev_info(&pdev->dev, "sm8250_audio: phase_swrm_probe_exit dev=%s rc=0\n",
+		 dev_name(&pdev->dev));
+	msleep(50);
 	return 0;
 err_irq_wakeup_fail:
 	device_init_wakeup(swrm->dev, false);
@@ -2951,10 +2975,13 @@ err_irq_fail:
 	mutex_destroy(&swrm->iolock);
 	mutex_destroy(&swrm->clklock);
 	mutex_destroy(&swrm->pm_lock);
-	pm_qos_remove_request(&swrm->pm_qos_req);
+	cpu_latency_qos_remove_request(&swrm->pm_qos_req);
 
 err_pdata_fail:
 err_memory_fail:
+	dev_info(&pdev->dev, "sm8250_audio: phase_swrm_probe_exit dev=%s rc=%d\n",
+		 dev_name(&pdev->dev), ret);
+	msleep(50);
 	return ret;
 }
 
@@ -2989,7 +3016,7 @@ static int swrm_remove(struct platform_device *pdev)
 	mutex_destroy(&swrm->clklock);
 	mutex_destroy(&swrm->force_down_lock);
 	mutex_destroy(&swrm->pm_lock);
-	pm_qos_remove_request(&swrm->pm_qos_req);
+	cpu_latency_qos_remove_request(&swrm->pm_qos_req);
 	devm_kfree(&pdev->dev, swrm);
 	return 0;
 }
@@ -3033,7 +3060,6 @@ static int swrm_runtime_resume(struct device *dev)
 			__func__);
 		aud_core_err = true;
 	}
-
 	if ((swrm->state == SWR_MSTR_DOWN) ||
 	    (swrm->state == SWR_MSTR_SSR && swrm->dev_up)) {
 		if (swrm->clk_stop_mode0_supp) {
@@ -3145,10 +3171,6 @@ static int swrm_runtime_suspend(struct device *dev)
 
 	dev_dbg(dev, "%s: pm_runtime: suspend state: %d\n",
 		__func__, swrm->state);
-	if (swrm->state == SWR_MSTR_SSR_RESET) {
-		swrm->state = SWR_MSTR_SSR;
-		return 0;
-	}
 	mutex_lock(&swrm->reslock);
 	mutex_lock(&swrm->force_down_lock);
 	current_state = swrm->state;
@@ -3164,7 +3186,6 @@ static int swrm_runtime_suspend(struct device *dev)
 			__func__);
 		aud_core_err = true;
 	}
-
 	if ((current_state == SWR_MSTR_UP) ||
 	    (current_state == SWR_MSTR_SSR)) {
 
@@ -3248,7 +3269,6 @@ static int swrm_runtime_suspend(struct device *dev)
 				swrm->ipc_wakeup_triggered = false;
 			}
 		}
-
 	}
 	/* Retain  SSR state until resume */
 	if (current_state != SWR_MSTR_SSR)
@@ -3489,7 +3509,6 @@ int swrm_wcd_notify(struct platform_device *pdev, u32 id, void *data)
 						   msecs_to_jiffies(500)))
 			dev_err(swrm->dev, "%s: clock voting not zero\n",
 				__func__);
-
 		if (swrm->state == SWR_MSTR_UP ||
 			pm_runtime_autosuspend_expiration(swrm->dev)) {
 			swrm->state = SWR_MSTR_SSR_RESET;
@@ -3501,7 +3520,6 @@ int swrm_wcd_notify(struct platform_device *pdev, u32 id, void *data)
 			usleep_range(50000, 50100);
 			swrm->state = SWR_MSTR_SSR;
 		}
-
 		mutex_lock(&swrm->devlock);
 		swrm->dev_up = true;
 		mutex_unlock(&swrm->devlock);
@@ -3671,8 +3689,14 @@ static bool swrm_lock_sleep(struct swr_mstr_ctrl *swrm)
 	mutex_lock(&swrm->pm_lock);
 	if (swrm->wlock_holders++ == 0) {
 		dev_dbg(swrm->dev, "%s: holding wake lock\n", __func__);
-		pm_qos_update_request(&swrm->pm_qos_req,
-					  msm_cpuidle_get_deep_idle_latency());
+		/*
+		 * 5.15: msm_cpuidle_get_deep_idle_latency() (soc/qcom/pm.h)
+		 * is gone with no 5.15 equivalent; constrain CPU latency to
+		 * 0 while the master is awake (safe direction: keeps CPUs
+		 * out of deep idle during SoundWire traffic), released to
+		 * PM_QOS_DEFAULT_VALUE in swrm_unlock_sleep().
+		 */
+		cpu_latency_qos_update_request(&swrm->pm_qos_req, 0);
 		pm_stay_awake(swrm->dev);
 	}
 	mutex_unlock(&swrm->pm_lock);
@@ -3707,8 +3731,8 @@ static void swrm_unlock_sleep(struct swr_mstr_ctrl *swrm)
 		 */
 		if (likely(swrm->pm_state == SWRM_PM_AWAKE))
 			swrm->pm_state = SWRM_PM_SLEEPABLE;
-		pm_qos_update_request(&swrm->pm_qos_req,
-				  PM_QOS_DEFAULT_VALUE);
+		cpu_latency_qos_update_request(&swrm->pm_qos_req,
+					  PM_QOS_DEFAULT_VALUE);
 		pm_relax(swrm->dev);
 	}
 	mutex_unlock(&swrm->pm_lock);

@@ -104,9 +104,19 @@ static int __bolero_reg_read(struct bolero_priv *priv,
 	}
 
 	if (priv->macro_params[VA_MACRO].dev) {
-		pm_runtime_get_sync(priv->macro_params[VA_MACRO].dev);
-		if (!bolero_check_core_votes(priv->macro_params[VA_MACRO].dev))
+		ret = pm_runtime_get_sync(priv->macro_params[VA_MACRO].dev);
+		if (ret < 0) {
+			pm_runtime_put_noidle(priv->macro_params[VA_MACRO].dev);
+			dev_err_ratelimited(priv->dev,
+				"%s: pm_runtime_get_sync failed, ret:%d\n",
+				__func__, ret);
 			goto ssr_err;
+		}
+		ret = 0;
+		if (!bolero_check_core_votes(priv->macro_params[VA_MACRO].dev)) {
+			ret = -EIO;
+			goto err;
+		}
 	}
 
 	if (priv->version < BOLERO_VERSION_2_0) {
@@ -155,9 +165,19 @@ static int __bolero_reg_write(struct bolero_priv *priv,
 		goto ssr_err;
 	}
 	if (priv->macro_params[VA_MACRO].dev) {
-		pm_runtime_get_sync(priv->macro_params[VA_MACRO].dev);
-		if (!bolero_check_core_votes(priv->macro_params[VA_MACRO].dev))
+		ret = pm_runtime_get_sync(priv->macro_params[VA_MACRO].dev);
+		if (ret < 0) {
+			pm_runtime_put_noidle(priv->macro_params[VA_MACRO].dev);
+			dev_err_ratelimited(priv->dev,
+				"%s: pm_runtime_get_sync failed, ret:%d\n",
+				__func__, ret);
 			goto ssr_err;
+		}
+		ret = 0;
+		if (!bolero_check_core_votes(priv->macro_params[VA_MACRO].dev)) {
+			ret = -EIO;
+			goto err;
+		}
 	}
 
 	if (priv->version < BOLERO_VERSION_2_0) {
@@ -176,6 +196,13 @@ static int __bolero_reg_write(struct bolero_priv *priv,
 
 	bolero_ahb_write_device(
 			priv->macro_params[macro_id].io_base, reg, val);
+
+	/*
+	 * Flush posted AHB write before gating off or switching macro clocks.
+	 * Offset 0x0 is a valid RD_WR register on TX/RX/WSA/VA macros.
+	 */
+	mb();
+	(void)ioread32(priv->macro_params[macro_id].io_base);
 
 	if (priv->version < BOLERO_VERSION_2_0)
 		bolero_clk_rsc_request_clock(priv->macro_params[macro_id].dev,
@@ -703,6 +730,8 @@ int bolero_register_macro(struct device *dev, u16 macro_id,
 	priv->macros_supported[macro_id] = true;
 
 	dev_info(dev, "%s: register macro successful:%d\n", __func__, macro_id);
+	dev_info(dev, "sm8250_audio: phase_macro_registered id=%u count=%u need=%u\n",
+		 macro_id, priv->num_macros_registered, priv->num_macros);
 
 	if (priv->num_macros_registered == priv->num_macros) {
 		ret = bolero_copy_dais_from_macro(priv);
@@ -716,11 +745,46 @@ int bolero_register_macro(struct device *dev, u16 macro_id,
 			bolero_mclk_mux_tbl[VA_MACRO][MCLK_MUX0] = VA_MACRO;
 			priv->current_mclk_mux_macro[VA_MACRO] = VA_MACRO;
 		}
-		ret = snd_soc_register_component(dev->parent, &bolero,
-				priv->bolero_dais, priv->num_dais);
-		if (ret < 0) {
-			dev_err(dev, "%s: register codec failed\n", __func__);
-			return ret;
+		dev_info(dev, "sm8250_audio: phase_bolero_codec_reg_enter count=%u need=%u\n",
+			 priv->num_macros_registered, priv->num_macros);
+		msleep(50);
+		{
+			struct device *va_dev = priv->macro_params[VA_MACRO].dev;
+			int pm_rc = 0, clk_rc = 0;
+
+			if (va_dev)
+				pm_rc = pm_runtime_get_sync(va_dev);
+			clk_rc = bolero_clk_rsc_request_clock(
+					priv->macro_params[macro_id].dev,
+					priv->macro_params[macro_id].default_clk_id,
+					priv->macro_params[macro_id].clk_id_req,
+					true);
+			dev_info(dev,
+				 "sm8250_audio: phase_clock_first_request rc=%d pm_rc=%d macro=%u\n",
+				 clk_rc, pm_rc, macro_id);
+			msleep(50);
+			dev_info(dev, "sm8250_audio: phase_component_reg_pre macro=%u\n",
+				 macro_id);
+			msleep(50);
+			ret = snd_soc_register_component(dev->parent, &bolero,
+					priv->bolero_dais, priv->num_dais);
+			dev_info(dev, "sm8250_audio: phase_component_reg_post rc=%d\n",
+				 ret);
+			msleep(50);
+			if (clk_rc == 0)
+				bolero_clk_rsc_request_clock(
+					priv->macro_params[macro_id].dev,
+					priv->macro_params[macro_id].default_clk_id,
+					priv->macro_params[macro_id].clk_id_req,
+					false);
+			if (va_dev) {
+				pm_runtime_mark_last_busy(va_dev);
+				pm_runtime_put_autosuspend(va_dev);
+			}
+			if (ret < 0) {
+				dev_err(dev, "%s: register codec failed\n", __func__);
+				return ret;
+			}
 		}
 	}
 	return 0;
@@ -753,6 +817,7 @@ void bolero_unregister_macro(struct device *dev, u16 macro_id)
 		return;
 	}
 
+	priv->num_dais -= priv->macro_params[macro_id].num_dais;
 	priv->macro_params[macro_id].init = NULL;
 	priv->macro_params[macro_id].num_dais = 0;
 	priv->macro_params[macro_id].dai_ptr = NULL;
@@ -767,7 +832,7 @@ void bolero_unregister_macro(struct device *dev, u16 macro_id)
 	if (macro_id == TX_MACRO || macro_id == VA_MACRO)
 		priv->macro_params[macro_id].clk_div_get = NULL;
 
-	priv->num_dais -= priv->macro_params[macro_id].num_dais;
+	priv->macros_supported[macro_id] = false;
 	priv->num_macros_registered--;
 
 	/* UNREGISTER CODEC HERE */
@@ -981,7 +1046,7 @@ int bolero_info_create_codec_entry(struct snd_info_entry *codec_root,
 		return 0;
 	}
 	card = component->card;
-	priv->entry = snd_info_create_subdir(codec_root->module,
+	priv->entry = snd_info_create_module_entry(codec_root->module,
 					     "bolero", codec_root);
 	if (!priv->entry) {
 		dev_dbg(component->dev, "%s: failed to create bolero entry\n",
@@ -1156,10 +1221,15 @@ EXPORT_SYMBOL(bolero_register_event_listener);
 
 static int bolero_soc_codec_probe(struct snd_soc_component *component)
 {
-	struct bolero_priv *priv = dev_get_drvdata(component->dev);
+	struct bolero_priv *priv;
 	int macro_idx, ret = 0;
 
+	dev_info(component->dev, "sm8250_audio: phase_soc_codec_probe_entry\n");
+	msleep(50);
+	priv = dev_get_drvdata(component->dev);
 	snd_soc_component_init_regmap(component, priv->regmap);
+	dev_info(component->dev, "sm8250_audio: phase_regmap_init_done\n");
+	msleep(50);
 
 	if (!priv->version) {
 		/*
@@ -1178,15 +1248,22 @@ static int bolero_soc_codec_probe(struct snd_soc_component *component)
 	}
 
 	/* Assign bolero version 2.1 for bolero 2.1 */
-	if ((snd_soc_component_read32(component,
+	dev_info(component->dev, "sm8250_audio: phase_bolero_ver_read_enter version=%u\n",
+		 priv->version);
+	msleep(50);
+	if ((snd_soc_component_read(component,
 		BOLERO_CDC_VA_TOP_CSR_CORE_ID_0) == 0x2) &&
-		(snd_soc_component_read32(component,
+		(snd_soc_component_read(component,
 			BOLERO_CDC_VA_TOP_CSR_CORE_ID_1) == 0xE))
 		priv->version = BOLERO_VERSION_2_1;
 
 	/* call init for supported macros */
 	for (macro_idx = START_MACRO; macro_idx < MAX_MACRO; macro_idx++) {
 		if (priv->macro_params[macro_idx].init) {
+			dev_info(component->dev,
+				 "sm8250_audio: phase_macro_init_enter id=%d\n",
+				 macro_idx);
+			msleep(50);
 			ret = priv->macro_params[macro_idx].init(component);
 			if (ret < 0) {
 				dev_err(component->dev,
@@ -1239,6 +1316,7 @@ static void bolero_add_child_devices(struct work_struct *work)
 	struct bolero_priv *priv;
 	bool split_codec = false;
 	struct platform_device *pdev;
+	struct device *existing;
 	struct device_node *node;
 	int ret = 0, count = 0;
 	struct wcd_ctrl_platform_data *platdata = NULL;
@@ -1257,6 +1335,7 @@ static void bolero_add_child_devices(struct work_struct *work)
 		return;
 	}
 
+	dev_info(priv->dev, "sm8250_audio: phase_bolero_entry\n");
 	platdata = &priv->plat_data;
 	priv->child_count = 0;
 
@@ -1270,6 +1349,20 @@ static void bolero_add_child_devices(struct work_struct *work)
 
 		strlcpy(plat_dev_name, node->name,
 				(BOLERO_CDC_STRING_LEN - 1));
+
+		existing = device_find_child_by_name(priv->dev, plat_dev_name);
+		if (existing) {
+			pdev = to_platform_device(existing);
+			put_device(existing);
+			priv->dev->platform_data = platdata;
+			if (split_codec)
+				priv->wcd_dev = &pdev->dev;
+			if (priv->child_count < BOLERO_CDC_CHILD_DEVICES_MAX)
+				priv->pdev_child_devices[priv->child_count++] = pdev;
+			else
+				goto err;
+			continue;
+		}
 
 		pdev = platform_device_alloc(plat_dev_name, -1);
 		if (!pdev) {
@@ -1299,11 +1392,17 @@ static void bolero_add_child_devices(struct work_struct *work)
 		else
 			goto err;
 	}
+	dev_info(priv->dev, "sm8250_audio: phase_bolero_return rc=0 children=%d\n",
+		 priv->child_count);
+	dev_info(priv->dev, "sm8250_audio: phase_populate_done children=%d\n",
+		 priv->child_count);
 	return;
 fail_pdev_add:
 	for (count = 0; count < priv->child_count; count++)
 		platform_device_put(priv->pdev_child_devices[count]);
 err:
+	dev_info(priv->dev, "sm8250_audio: phase_bolero_return rc=%d children=%d\n",
+		 ret ? ret : -EOVERFLOW, priv->child_count);
 	return;
 }
 
@@ -1368,6 +1467,8 @@ static int bolero_probe(struct platform_device *pdev)
 	priv->plat_data.handle = (void *) priv;
 	priv->plat_data.update_wcd_event = bolero_cdc_update_wcd_event;
 	priv->plat_data.register_notifier = bolero_cdc_register_notifier;
+	BLOCKING_INIT_NOTIFIER_HEAD(&priv->notifier);
+	priv->dev->platform_data = &priv->plat_data;
 
 	priv->core_hw_vote_count = 0;
 	priv->core_audio_vote_count = 0;
@@ -1408,11 +1509,15 @@ static int bolero_probe(struct platform_device *pdev)
 static int bolero_remove(struct platform_device *pdev)
 {
 	struct bolero_priv *priv = dev_get_drvdata(&pdev->dev);
+	int count;
 
 	if (!priv)
 		return -EINVAL;
 
-	of_platform_depopulate(&pdev->dev);
+	cancel_work_sync(&priv->bolero_add_child_devices_work);
+	for (count = 0; count < priv->child_count; count++)
+		platform_device_unregister(priv->pdev_child_devices[count]);
+	priv->dev->platform_data = NULL;
 	mutex_destroy(&priv->io_lock);
 	mutex_destroy(&priv->clk_lock);
 	mutex_destroy(&priv->vote_lock);
@@ -1424,6 +1529,7 @@ int bolero_runtime_resume(struct device *dev)
 {
 	struct bolero_priv *priv = dev_get_drvdata(dev->parent);
 	int ret = 0;
+	bool core_voted = false;
 
 	mutex_lock(&priv->vote_lock);
 	if (priv->lpass_core_hw_vote == NULL) {
@@ -1436,7 +1542,7 @@ int bolero_runtime_resume(struct device *dev)
 		if (ret < 0) {
 			dev_err(dev, "%s:lpass core hw enable failed\n",
 				__func__);
-			goto audio_vote;
+			goto err_unlock;
 		}
 	}
 	priv->core_hw_vote_count++;
@@ -1452,15 +1558,25 @@ audio_vote:
 		if (ret < 0) {
 			dev_err(dev, "%s:lpass audio hw enable failed\n",
 				__func__);
-			goto done;
+			goto err_rollback_core;
 		}
 	}
 	priv->core_audio_vote_count++;
 
 done:
 	mutex_unlock(&priv->vote_lock);
-	pm_runtime_set_autosuspend_delay(priv->dev, BOLERO_AUTO_SUSPEND_DELAY);
 	return 0;
+
+err_rollback_core:
+	if (core_voted && priv->lpass_core_hw_vote != NULL) {
+		if (priv->core_hw_vote_count > 0 &&
+		    --priv->core_hw_vote_count == 0)
+			digital_cdc_rsc_mgr_hw_vote_disable(
+				priv->lpass_core_hw_vote);
+	}
+err_unlock:
+	mutex_unlock(&priv->vote_lock);
+	return ret;
 }
 EXPORT_SYMBOL(bolero_runtime_resume);
 
@@ -1470,22 +1586,20 @@ int bolero_runtime_suspend(struct device *dev)
 
 	mutex_lock(&priv->vote_lock);
 	if (priv->lpass_core_hw_vote != NULL) {
-		if (--priv->core_hw_vote_count == 0)
+		if (priv->core_hw_vote_count > 0 &&
+		    --priv->core_hw_vote_count == 0)
 			digital_cdc_rsc_mgr_hw_vote_disable(
 					priv->lpass_core_hw_vote);
-		if (priv->core_hw_vote_count < 0)
-			priv->core_hw_vote_count = 0;
 	} else {
 		dev_dbg(dev, "%s: Invalid lpass core hw node\n",
 			__func__);
 	}
 
 	if (priv->lpass_audio_hw_vote != NULL) {
-		if (--priv->core_audio_vote_count == 0)
+		if (priv->core_audio_vote_count > 0 &&
+		    --priv->core_audio_vote_count == 0)
 			digital_cdc_rsc_mgr_hw_vote_disable(
 					priv->lpass_audio_hw_vote);
-		if (priv->core_audio_vote_count < 0)
-			priv->core_audio_vote_count = 0;
 	} else {
 		dev_dbg(dev, "%s: Invalid lpass audio hw node\n",
 			__func__);
@@ -1541,7 +1655,11 @@ static void bolero_drv_exit(void)
 
 static int __init bolero_init(void)
 {
-	bolero_drv_init();
+	int rc;
+
+	rc = bolero_drv_init();
+	if (rc)
+		return rc;
 	bolero_clk_rsc_mgr_init();
 	return 0;
 }

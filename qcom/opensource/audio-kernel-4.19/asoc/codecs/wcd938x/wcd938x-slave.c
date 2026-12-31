@@ -10,6 +10,9 @@
 #include <linux/device.h>
 #include <linux/kernel.h>
 #include <linux/component.h>
+#include <linux/mod_devicetable.h>
+#include <linux/irqdomain.h>
+
 #include <soc/soundwire.h>
 
 #ifdef CONFIG_DEBUG_FS

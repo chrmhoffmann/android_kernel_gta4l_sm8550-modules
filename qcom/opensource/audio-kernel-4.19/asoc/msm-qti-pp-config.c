@@ -1543,6 +1543,8 @@ static const struct snd_kcontrol_new get_rms_controls[] = {
 	0, msm_qti_pp_get_rms_value_control, msm_qti_pp_put_rms_value_control),
 };
 
+
+
 static const struct snd_kcontrol_new eq_enable_mixer_controls[] = {
 	SOC_SINGLE_EXT("MultiMedia1 EQ Enable", SND_SOC_NOPM,
 	MSM_FRONTEND_DAI_MULTIMEDIA1, 1, 0, msm_qti_pp_get_eq_enable_mixer,

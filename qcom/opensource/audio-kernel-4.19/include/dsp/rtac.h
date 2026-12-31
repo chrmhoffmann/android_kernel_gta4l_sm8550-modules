@@ -18,6 +18,7 @@
 
 #define DEFAULT_APP_TYPE	0x00011130
 
+
 enum {
 	ADM_RTAC_CAL,
 	ASM_RTAC_CAL,
