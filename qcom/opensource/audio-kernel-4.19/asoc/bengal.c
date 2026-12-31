@@ -12,6 +12,7 @@
 #include <linux/io.h>
 #include <linux/module.h>
 #include <linux/input.h>
+#include <linux/i2c.h>
 #include <linux/of_device.h>
 #include <linux/soc/qcom/fsa4480-i2c.h>
 #include <linux/nvmem-consumer.h>
@@ -2102,7 +2103,7 @@ static int msm_mi2s_set_sclk(struct snd_pcm_substream *substream, bool enable)
 {
 	int ret = 0;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
 	int port_id = 0;
 	int index = cpu_dai->id;
 
@@ -3567,7 +3568,7 @@ static int bengal_tdm_snd_hw_params(struct snd_pcm_substream *substream,
 				    struct snd_pcm_hw_params *params)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
 	int ret = 0;
 	int slot_width = 32;
 	int channels, slots;
@@ -3705,7 +3706,7 @@ static int bengal_tdm_snd_startup(struct snd_pcm_substream *substream)
 {
 	int ret = 0;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
 	struct snd_soc_card *card = rtd->card;
 	struct msm_asoc_mach_data *pdata = snd_soc_card_get_drvdata(card);
 	int tdm_mode = msm_get_tdm_mode(cpu_dai->id);
@@ -3739,7 +3740,7 @@ static void bengal_tdm_snd_shutdown(struct snd_pcm_substream *substream)
 {
 	int ret = 0;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
 	struct snd_soc_card *card = rtd->card;
 	struct msm_asoc_mach_data *pdata = snd_soc_card_get_drvdata(card);
 	int tdm_mode = msm_get_tdm_mode(cpu_dai->id);
@@ -3768,7 +3769,7 @@ static int bengal_aux_snd_startup(struct snd_pcm_substream *substream)
 {
 	int ret = 0;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
 	struct snd_soc_card *card = rtd->card;
 	struct msm_asoc_mach_data *pdata = snd_soc_card_get_drvdata(card);
 	u32 aux_mode = cpu_dai->id - 1;
@@ -3802,7 +3803,7 @@ static void bengal_aux_snd_shutdown(struct snd_pcm_substream *substream)
 {
 	int ret = 0;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
 	struct snd_soc_card *card = rtd->card;
 	struct msm_asoc_mach_data *pdata = snd_soc_card_get_drvdata(card);
 	u32 aux_mode = cpu_dai->id - 1;
@@ -3856,8 +3857,8 @@ static int msm_snd_cdc_dma_hw_params(struct snd_pcm_substream *substream,
 			     struct snd_pcm_hw_params *params)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *codec_dai = rtd->codec_dai;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *codec_dai = asoc_rtd_to_codec(rtd, 0);
+	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
 	struct snd_soc_dai_link *dai_link = rtd->dai_link;
 
 	int ret = 0;
@@ -3934,18 +3935,13 @@ static int msm_fe_qos_prepare(struct snd_pcm_substream *substream)
 {
 	cpumask_t mask;
 
-	if (pm_qos_request_active(&substream->latency_pm_qos_req))
-		pm_qos_remove_request(&substream->latency_pm_qos_req);
+	if (cpu_latency_qos_request_active(&substream->latency_pm_qos_req))
+		cpu_latency_qos_remove_request(&substream->latency_pm_qos_req);
 
 	cpumask_clear(&mask);
 	cpumask_set_cpu(1, &mask); /* affine to core 1 */
 	cpumask_set_cpu(2, &mask); /* affine to core 2 */
-	cpumask_copy(&substream->latency_pm_qos_req.cpus_affine, &mask);
-
-	substream->latency_pm_qos_req.type = PM_QOS_REQ_AFFINE_CORES;
-
-	pm_qos_add_request(&substream->latency_pm_qos_req,
-			  PM_QOS_CPU_DMA_LATENCY,
+	cpu_latency_qos_add_request(&substream->latency_pm_qos_req,
 			  MSM_LL_QOS_VALUE);
 	return 0;
 }
@@ -3954,7 +3950,7 @@ static int msm_mi2s_snd_startup(struct snd_pcm_substream *substream)
 {
 	int ret = 0;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
 	int index = cpu_dai->id;
 	unsigned int fmt = SND_SOC_DAIFMT_CBS_CFS;
 	struct snd_soc_card *card = rtd->card;
@@ -4027,7 +4023,7 @@ static void msm_mi2s_snd_shutdown(struct snd_pcm_substream *substream)
 {
 	int ret = 0;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	int index = rtd->cpu_dai->id;
+	int index = asoc_rtd_to_cpu(rtd, 0)->id;
 	struct snd_soc_card *card = rtd->card;
 	struct msm_asoc_mach_data *pdata = snd_soc_card_get_drvdata(card);
 
@@ -4064,8 +4060,8 @@ static int msm_wcn_hw_params(struct snd_pcm_substream *substream,
 			     struct snd_pcm_hw_params *params)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *codec_dai = rtd->codec_dai;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *codec_dai = asoc_rtd_to_codec(rtd, 0);
+	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
 	struct snd_soc_dai_link *dai_link = rtd->dai_link;
 	u32 rx_ch[WCN_CDC_SLIM_RX_CH_MAX], tx_ch[WCN_CDC_SLIM_TX_CH_MAX];
 	u32 rx_ch_cnt = 0, tx_ch_cnt = 0;
@@ -4219,7 +4215,7 @@ static int msm_wcn_init(struct snd_soc_pcm_runtime *rtd)
 {
 	unsigned int rx_ch[WCN_CDC_SLIM_RX_CH_MAX] = {157, 158};
 	unsigned int tx_ch[WCN_CDC_SLIM_TX_CH_MAX]  = {159, 160, 161};
-	struct snd_soc_dai *codec_dai = rtd->codec_dai;
+	struct snd_soc_dai *codec_dai = asoc_rtd_to_codec(rtd, 0);
 
 	return snd_soc_dai_set_channel_map(codec_dai, ARRAY_SIZE(tx_ch),
 					   tx_ch, ARRAY_SIZE(rx_ch), rx_ch);
@@ -4322,14 +4318,14 @@ static int msm_int_audrx_init(struct snd_soc_pcm_runtime *rtd)
 
 	for (i = 0; i < rtd->card->num_aux_devs; i++)
 	{
-		if (msm_aux_dev[i].name != NULL ) {
-			if (strstr(msm_aux_dev[i].name, "wsa"))
+		if (msm_aux_dev[i].dlc.of_node) {
+			if (strstr(msm_aux_dev[i].dlc.of_node->name, "wsa"))
 				continue;
 		}
 
-		if (msm_aux_dev[i].codec_of_node) {
+		if (msm_aux_dev[i].dlc.of_node) {
 			pdev = of_find_device_by_node(
-					msm_aux_dev[i].codec_of_node);
+					msm_aux_dev[i].dlc.of_node);
 
 			if (pdev)
 				data = (char*) of_device_get_match_data(
@@ -4358,7 +4354,7 @@ static int msm_int_audrx_init(struct snd_soc_pcm_runtime *rtd)
 
 	card = rtd->card->snd_card;
 	if (!pdata->codec_root) {
-		entry = snd_info_create_subdir(card->module, "codecs",
+		entry = snd_info_create_module_entry(card->module, "codecs",
 						 card->proc_root);
 		if (!entry) {
 			pr_debug("%s: Cannot create codecs module entry\n",
@@ -4439,16 +4435,24 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,0 */
 		.name = MSM_DAILINK_NAME(Media1),
 		.stream_name = "MultiMedia1",
-		.cpu_dai_name = "MultiMedia1",
-		.platform_name = "msm-pcm-dsp.0",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia1",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-dsp.0",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
-		.async_ops = ASYNC_DPCM_SND_SOC_PREPARE,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		/* this dainlink has playback support */
 		.ignore_pmdown_time = 1,
@@ -4457,13 +4461,22 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,1 */
 		.name = MSM_DAILINK_NAME(Media2),
 		.stream_name = "MultiMedia2",
-		.cpu_dai_name = "MultiMedia2",
-		.platform_name = "msm-pcm-dsp.0",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia2",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-dsp.0",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			SND_SOC_DPCM_TRIGGER_POST},
 		.ignore_suspend = 1,
@@ -4474,32 +4487,49 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,2 */
 		.name = "VoiceMMode1",
 		.stream_name = "VoiceMMode1",
-		.cpu_dai_name = "VoiceMMode1",
-		.platform_name = "msm-pcm-voice",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "VoiceMMode1",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-voice",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.id = MSM_FRONTEND_DAI_VOICEMMODE1,
 	},
 	{/* hw:x,3 */
 		.name = "MSM VoIP",
 		.stream_name = "VoIP",
-		.cpu_dai_name = "VoIP",
-		.platform_name = "msm-voip-dsp",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "VoIP",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-voip-dsp",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		/* this dainlink has playback support */
 		.ignore_pmdown_time = 1,
@@ -4508,15 +4538,23 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,4 */
 		.name = MSM_DAILINK_NAME(ULL),
 		.stream_name = "MultiMedia3",
-		.cpu_dai_name = "MultiMedia3",
-		.platform_name = "msm-pcm-dsp.2",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia3",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-dsp.2",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
-		.async_ops = ASYNC_DPCM_SND_SOC_PREPARE,
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		/* this dainlink has playback support */
 		.ignore_pmdown_time = 1,
@@ -4525,10 +4563,19 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,5 */
 		.name = "MSM AFE-PCM RX",
 		.stream_name = "AFE-PROXY RX",
-		.cpu_dai_name = "msm-dai-q6-dev.241",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
-		.platform_name = "msm-pcm-afe",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.241",
+		},
+		.num_cpus = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-afe",
+		},
+		.num_platforms = 1,
 		.dpcm_playback = 1,
 		.ignore_suspend = 1,
 		/* this dainlink has playback support */
@@ -4537,26 +4584,43 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,6 */
 		.name = "MSM AFE-PCM TX",
 		.stream_name = "AFE-PROXY TX",
-		.cpu_dai_name = "msm-dai-q6-dev.240",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
-		.platform_name  = "msm-pcm-afe",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.240",
+		},
+		.num_cpus = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-afe",
+		},
+		.num_platforms = 1,
 		.dpcm_capture = 1,
 		.ignore_suspend = 1,
 	},
 	{/* hw:x,7 */
 		.name = MSM_DAILINK_NAME(Compress1),
 		.stream_name = "Compress1",
-		.cpu_dai_name = "MultiMedia4",
-		.platform_name = "msm-compress-dsp",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia4",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-compress-dsp",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
-		.async_ops = ASYNC_DPCM_SND_SOC_HW_PARAMS,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			 SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		 /* this dainlink has playback support */
@@ -4566,31 +4630,47 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,8 */
 		.name = "AUXPCM Hostless",
 		.stream_name = "AUXPCM Hostless",
-		.cpu_dai_name = "AUXPCM_HOSTLESS",
-		.platform_name = "msm-pcm-hostless",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "AUXPCM_HOSTLESS",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-hostless",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		/* this dainlink has playback support */
 		.ignore_pmdown_time = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 	},
 	{/* hw:x,9 */
 		.name = MSM_DAILINK_NAME(LowLatency),
 		.stream_name = "MultiMedia5",
-		.cpu_dai_name = "MultiMedia5",
-		.platform_name = "msm-pcm-dsp.1",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia5",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-dsp.1",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
-		.async_ops = ASYNC_DPCM_SND_SOC_PREPARE,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 				SND_SOC_DPCM_TRIGGER_POST},
 		.ignore_suspend = 1,
@@ -4602,30 +4682,47 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,10 */
 		.name = "Listen 1 Audio Service",
 		.stream_name = "Listen 1 Audio Service",
-		.cpu_dai_name = "LSM1",
-		.platform_name = "msm-lsm-client",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "LSM1",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-lsm-client",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 			     SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.id = MSM_FRONTEND_DAI_LSM1,
 	},
 	/* Multiple Tunnel instances */
 	{/* hw:x,11 */
 		.name = MSM_DAILINK_NAME(Compress2),
 		.stream_name = "Compress2",
-		.cpu_dai_name = "MultiMedia7",
-		.platform_name = "msm-compress-dsp",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia7",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-compress-dsp",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			 SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		 /* this dainlink has playback support */
@@ -4634,15 +4731,24 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,12 */
 		.name = MSM_DAILINK_NAME(MultiMedia10),
 		.stream_name = "MultiMedia10",
-		.cpu_dai_name = "MultiMedia10",
-		.platform_name = "msm-pcm-dsp.1",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia10",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-dsp.1",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			 SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		 /* this dainlink has playback support */
@@ -4651,15 +4757,24 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,13 */
 		.name = MSM_DAILINK_NAME(ULL_NOIRQ),
 		.stream_name = "MM_NOIRQ",
-		.cpu_dai_name = "MultiMedia8",
-		.platform_name = "msm-pcm-dsp-noirq",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia8",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-dsp-noirq",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			 SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		 /* this dainlink has playback support */
@@ -4670,153 +4785,234 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,14 */
 		.name = "HDMI_RX_HOSTLESS",
 		.stream_name = "HDMI_RX_HOSTLESS",
-		.cpu_dai_name = "HDMI_HOSTLESS",
-		.platform_name = "msm-pcm-hostless",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "HDMI_HOSTLESS",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-hostless",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 	},
 	{/* hw:x,15 */
 		.name = "VoiceMMode2",
 		.stream_name = "VoiceMMode2",
-		.cpu_dai_name = "VoiceMMode2",
-		.platform_name = "msm-pcm-voice",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "VoiceMMode2",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-voice",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.id = MSM_FRONTEND_DAI_VOICEMMODE2,
 	},
 	/* LSM FE */
 	{/* hw:x,16 */
 		.name = "Listen 2 Audio Service",
 		.stream_name = "Listen 2 Audio Service",
-		.cpu_dai_name = "LSM2",
-		.platform_name = "msm-lsm-client",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "LSM2",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-lsm-client",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.id = MSM_FRONTEND_DAI_LSM2,
 	},
 	{/* hw:x,17 */
 		.name = "Listen 3 Audio Service",
 		.stream_name = "Listen 3 Audio Service",
-		.cpu_dai_name = "LSM3",
-		.platform_name = "msm-lsm-client",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "LSM3",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-lsm-client",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.id = MSM_FRONTEND_DAI_LSM3,
 	},
 	{/* hw:x,18 */
 		.name = "Listen 4 Audio Service",
 		.stream_name = "Listen 4 Audio Service",
-		.cpu_dai_name = "LSM4",
-		.platform_name = "msm-lsm-client",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "LSM4",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-lsm-client",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.id = MSM_FRONTEND_DAI_LSM4,
 	},
 	{/* hw:x,19 */
 		.name = "Listen 5 Audio Service",
 		.stream_name = "Listen 5 Audio Service",
-		.cpu_dai_name = "LSM5",
-		.platform_name = "msm-lsm-client",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "LSM5",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-lsm-client",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.id = MSM_FRONTEND_DAI_LSM5,
 	},
 	{/* hw:x,20 */
 		.name = "Listen 6 Audio Service",
 		.stream_name = "Listen 6 Audio Service",
-		.cpu_dai_name = "LSM6",
-		.platform_name = "msm-lsm-client",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "LSM6",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-lsm-client",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.id = MSM_FRONTEND_DAI_LSM6,
 	},
 	{/* hw:x,21 */
 		.name = "Listen 7 Audio Service",
 		.stream_name = "Listen 7 Audio Service",
-		.cpu_dai_name = "LSM7",
-		.platform_name = "msm-lsm-client",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "LSM7",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-lsm-client",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.id = MSM_FRONTEND_DAI_LSM7,
 	},
 	{/* hw:x,22 */
 		.name = "Listen 8 Audio Service",
 		.stream_name = "Listen 8 Audio Service",
-		.cpu_dai_name = "LSM8",
-		.platform_name = "msm-lsm-client",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "LSM8",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-lsm-client",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.id = MSM_FRONTEND_DAI_LSM8,
 	},
 	{/* hw:x,23 */
 		.name = MSM_DAILINK_NAME(Media9),
 		.stream_name = "MultiMedia9",
-		.cpu_dai_name = "MultiMedia9",
-		.platform_name = "msm-pcm-dsp.0",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia9",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-dsp.0",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 				SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		/* this dainlink has playback support */
 		.ignore_pmdown_time = 1,
@@ -4825,14 +5021,23 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,24 */
 		.name = MSM_DAILINK_NAME(Compress4),
 		.stream_name = "Compress4",
-		.cpu_dai_name = "MultiMedia11",
-		.platform_name = "msm-compress-dsp",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia11",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-compress-dsp",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			 SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		 /* this dainlink has playback support */
@@ -4841,14 +5046,23 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,25 */
 		.name = MSM_DAILINK_NAME(Compress5),
 		.stream_name = "Compress5",
-		.cpu_dai_name = "MultiMedia12",
-		.platform_name = "msm-compress-dsp",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia12",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-compress-dsp",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			 SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		 /* this dainlink has playback support */
@@ -4857,14 +5071,23 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,26 */
 		.name = MSM_DAILINK_NAME(Compress6),
 		.stream_name = "Compress6",
-		.cpu_dai_name = "MultiMedia13",
-		.platform_name = "msm-compress-dsp",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia13",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-compress-dsp",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			 SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		 /* this dainlink has playback support */
@@ -4873,14 +5096,23 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,27 */
 		.name = MSM_DAILINK_NAME(Compress7),
 		.stream_name = "Compress7",
-		.cpu_dai_name = "MultiMedia14",
-		.platform_name = "msm-compress-dsp",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia14",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-compress-dsp",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			 SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		 /* this dainlink has playback support */
@@ -4889,14 +5121,23 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,28 */
 		.name = MSM_DAILINK_NAME(Compress8),
 		.stream_name = "Compress8",
-		.cpu_dai_name = "MultiMedia15",
-		.platform_name = "msm-compress-dsp",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia15",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-compress-dsp",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			 SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		 /* this dainlink has playback support */
@@ -4905,15 +5146,24 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,29 */
 		.name = MSM_DAILINK_NAME(ULL_NOIRQ_2),
 		.stream_name = "MM_NOIRQ_2",
-		.cpu_dai_name = "MultiMedia16",
-		.platform_name = "msm-pcm-dsp-noirq",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia16",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-dsp-noirq",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			 SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		 /* this dainlink has playback support */
@@ -4923,48 +5173,72 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 	{/* hw:x,30 */
 		.name = "CDC_DMA Hostless",
 		.stream_name = "CDC_DMA Hostless",
-		.cpu_dai_name = "CDC_DMA_HOSTLESS",
-		.platform_name = "msm-pcm-hostless",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "CDC_DMA_HOSTLESS",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-hostless",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		 /* this dailink has playback support */
 		.ignore_pmdown_time = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 	},
 	{/* hw:x,31 */
 		.name = "TX3_CDC_DMA Hostless",
 		.stream_name = "TX3_CDC_DMA Hostless",
-		.cpu_dai_name = "TX3_CDC_DMA_HOSTLESS",
-		.platform_name = "msm-pcm-hostless",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "TX3_CDC_DMA_HOSTLESS",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-hostless",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 	},
 	{/* hw:x,32 */
 		.name = "Tertiary MI2S TX_Hostless",
 		.stream_name = "Tertiary MI2S_TX Hostless Capture",
-		.cpu_dai_name = "TERT_MI2S_TX_HOSTLESS",
-		.platform_name = "msm-pcm-hostless",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "TERT_MI2S_TX_HOSTLESS",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-hostless",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 				SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 	},
 };
 
@@ -4972,63 +5246,96 @@ static struct snd_soc_dai_link msm_common_misc_fe_dai_links[] = {
 	{/* hw:x,33 */
 		.name = MSM_DAILINK_NAME(ASM Loopback),
 		.stream_name = "MultiMedia6",
-		.cpu_dai_name = "MultiMedia6",
-		.platform_name = "msm-pcm-loopback",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia6",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-loopback",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
 		.ignore_suspend = 1,
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_pmdown_time = 1,
 		.id = MSM_FRONTEND_DAI_MULTIMEDIA6,
 	},
 	{/* hw:x,34 */
 		.name = "USB Audio Hostless",
 		.stream_name = "USB Audio Hostless",
-		.cpu_dai_name = "USBAUDIO_HOSTLESS",
-		.platform_name = "msm-pcm-hostless",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "USBAUDIO_HOSTLESS",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-hostless",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 	},
 	{/* hw:x,35 */
 		.name = "SLIMBUS_7 Hostless",
 		.stream_name = "SLIMBUS_7 Hostless",
-		.cpu_dai_name = "SLIMBUS7_HOSTLESS",
-		.platform_name = "msm-pcm-hostless",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "SLIMBUS7_HOSTLESS",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-hostless",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 	},
 	{/* hw:x,36 */
 		.name = "Compress Capture",
 		.stream_name = "Compress9",
-		.cpu_dai_name = "MultiMedia17",
-		.platform_name = "msm-compress-dsp",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia17",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-compress-dsp",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		.id = MSM_FRONTEND_DAI_MULTIMEDIA17,
@@ -5036,45 +5343,69 @@ static struct snd_soc_dai_link msm_common_misc_fe_dai_links[] = {
 	{/* hw:x,37 */
 		.name = "SLIMBUS_8 Hostless",
 		.stream_name = "SLIMBUS_8 Hostless",
-		.cpu_dai_name = "SLIMBUS8_HOSTLESS",
-		.platform_name = "msm-pcm-hostless",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "SLIMBUS8_HOSTLESS",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-hostless",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 	},
 	{/* hw:x,38 */
 		.name = LPASS_BE_TX_CDC_DMA_TX_5,
 		.stream_name = "TX CDC DMA5 Capture",
-		.cpu_dai_name = "msm-dai-cdc-dma-dev.45115",
-		.platform_name = "msm-pcm-hostless",
-		.codec_name = "bolero_codec",
-		.codec_dai_name = "tx_macro_tx3",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-cdc-dma-dev.45115",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-hostless",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "bolero_codec",
+			.dai_name = "tx_macro_tx3",
+		},
+		.num_codecs = 1,
 		.id = MSM_BACKEND_DAI_TX_CDC_DMA_TX_5,
 		.be_hw_params_fixup = msm_be_hw_params_fixup,
 		.ignore_suspend = 1,
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ops = &msm_cdc_dma_be_ops,
 	},
 	{/* hw:x,39 */
 		.name = "TX4_CDC_DMA Hostless",
 		.stream_name = "TX4_CDC_DMA Hostless",
-		.cpu_dai_name = "TX4_CDC_DMA_HOSTLESS",
-		.platform_name = "msm-pcm-hostless",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "TX4_CDC_DMA_HOSTLESS",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-hostless",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 	},
 };
 
@@ -5083,10 +5414,19 @@ static struct snd_soc_dai_link msm_common_be_dai_links[] = {
 	{
 		.name = LPASS_BE_AFE_PCM_RX,
 		.stream_name = "AFE Playback",
-		.cpu_dai_name = "msm-dai-q6-dev.224",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.224",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_AFE_PCM_RX,
@@ -5098,10 +5438,19 @@ static struct snd_soc_dai_link msm_common_be_dai_links[] = {
 	{
 		.name = LPASS_BE_AFE_PCM_TX,
 		.stream_name = "AFE Capture",
-		.cpu_dai_name = "msm-dai-q6-dev.225",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.225",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_AFE_PCM_TX,
@@ -5112,10 +5461,19 @@ static struct snd_soc_dai_link msm_common_be_dai_links[] = {
 	{
 		.name = LPASS_BE_INCALL_RECORD_TX,
 		.stream_name = "Voice Uplink Capture",
-		.cpu_dai_name = "msm-dai-q6-dev.32772",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.32772",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_INCALL_RECORD_TX,
@@ -5126,10 +5484,19 @@ static struct snd_soc_dai_link msm_common_be_dai_links[] = {
 	{
 		.name = LPASS_BE_INCALL_RECORD_RX,
 		.stream_name = "Voice Downlink Capture",
-		.cpu_dai_name = "msm-dai-q6-dev.32771",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.32771",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_INCALL_RECORD_RX,
@@ -5140,10 +5507,19 @@ static struct snd_soc_dai_link msm_common_be_dai_links[] = {
 	{
 		.name = LPASS_BE_VOICE_PLAYBACK_TX,
 		.stream_name = "Voice Farend Playback",
-		.cpu_dai_name = "msm-dai-q6-dev.32773",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.32773",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_VOICE_PLAYBACK_TX,
@@ -5155,10 +5531,19 @@ static struct snd_soc_dai_link msm_common_be_dai_links[] = {
 	{
 		.name = LPASS_BE_VOICE2_PLAYBACK_TX,
 		.stream_name = "Voice2 Farend Playback",
-		.cpu_dai_name = "msm-dai-q6-dev.32770",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.32770",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_VOICE2_PLAYBACK_TX,
@@ -5170,10 +5555,19 @@ static struct snd_soc_dai_link msm_common_be_dai_links[] = {
 	{
 		.name = LPASS_BE_PROXY_TX,
 		.stream_name = "Proxy Capture",
-		.cpu_dai_name = "msm-dai-q6-dev.8195",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.8195",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_PROXY_TX,
@@ -5183,10 +5577,19 @@ static struct snd_soc_dai_link msm_common_be_dai_links[] = {
 	{
 		.name = LPASS_BE_PROXY_RX,
 		.stream_name = "Proxy Playback",
-		.cpu_dai_name = "msm-dai-q6-dev.8194",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.8194",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_PROXY_RX,
@@ -5196,11 +5599,19 @@ static struct snd_soc_dai_link msm_common_be_dai_links[] = {
 	{
 		.name = LPASS_BE_USB_AUDIO_RX,
 		.stream_name = "USB Audio Playback",
-		.cpu_dai_name = "msm-dai-q6-dev.28672",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
-		.dynamic_be = 1,
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.28672",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_USB_RX,
@@ -5211,10 +5622,19 @@ static struct snd_soc_dai_link msm_common_be_dai_links[] = {
 	{
 		.name = LPASS_BE_USB_AUDIO_TX,
 		.stream_name = "USB Audio Capture",
-		.cpu_dai_name = "msm-dai-q6-dev.28673",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.28673",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_USB_TX,
@@ -5227,10 +5647,19 @@ static struct snd_soc_dai_link msm_tdm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_PRI_TDM_RX_0,
 		.stream_name = "Primary TDM0 Playback",
-		.cpu_dai_name = "msm-dai-q6-tdm.36864",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-tdm.36864",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_PRI_TDM_RX_0,
@@ -5242,10 +5671,19 @@ static struct snd_soc_dai_link msm_tdm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_PRI_TDM_TX_0,
 		.stream_name = "Primary TDM0 Capture",
-		.cpu_dai_name = "msm-dai-q6-tdm.36865",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-tdm.36865",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_PRI_TDM_TX_0,
@@ -5256,10 +5694,19 @@ static struct snd_soc_dai_link msm_tdm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_SEC_TDM_RX_0,
 		.stream_name = "Secondary TDM0 Playback",
-		.cpu_dai_name = "msm-dai-q6-tdm.36880",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-tdm.36880",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_SEC_TDM_RX_0,
@@ -5271,10 +5718,19 @@ static struct snd_soc_dai_link msm_tdm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_SEC_TDM_TX_0,
 		.stream_name = "Secondary TDM0 Capture",
-		.cpu_dai_name = "msm-dai-q6-tdm.36881",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-tdm.36881",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_SEC_TDM_TX_0,
@@ -5285,10 +5741,19 @@ static struct snd_soc_dai_link msm_tdm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_TERT_TDM_RX_0,
 		.stream_name = "Tertiary TDM0 Playback",
-		.cpu_dai_name = "msm-dai-q6-tdm.36896",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-tdm.36896",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_TERT_TDM_RX_0,
@@ -5300,10 +5765,19 @@ static struct snd_soc_dai_link msm_tdm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_TERT_TDM_TX_0,
 		.stream_name = "Tertiary TDM0 Capture",
-		.cpu_dai_name = "msm-dai-q6-tdm.36897",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-tdm.36897",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_TERT_TDM_TX_0,
@@ -5314,10 +5788,19 @@ static struct snd_soc_dai_link msm_tdm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_QUAT_TDM_RX_0,
 		.stream_name = "Quaternary TDM0 Playback",
-		.cpu_dai_name = "msm-dai-q6-tdm.36912",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-tdm.36912",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_QUAT_TDM_RX_0,
@@ -5329,10 +5812,19 @@ static struct snd_soc_dai_link msm_tdm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_QUAT_TDM_TX_0,
 		.stream_name = "Quaternary TDM0 Capture",
-		.cpu_dai_name = "msm-dai-q6-tdm.36913",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-tdm.36913",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_QUAT_TDM_TX_0,
@@ -5346,14 +5838,23 @@ static struct snd_soc_dai_link msm_wcn_btfm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_SLIMBUS_7_RX,
 		.stream_name = "Slimbus7 Playback",
-		.cpu_dai_name = "msm-dai-q6-dev.16398",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "btfmslim_slave",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.16398",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "btfmslim_slave",
+			.dai_name = "btfm_bt_sco_a2dp_slim_rx",
+		},
+		.num_codecs = 1,
 		/* BT codec driver determines capabilities based on
 		 * dai name, bt codecdai name should always contains
 		 * supported usecase information
 		 */
-		.codec_dai_name = "btfm_bt_sco_a2dp_slim_rx",
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_SLIMBUS_7_RX,
@@ -5367,10 +5868,19 @@ static struct snd_soc_dai_link msm_wcn_btfm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_SLIMBUS_7_TX,
 		.stream_name = "Slimbus7 Capture",
-		.cpu_dai_name = "msm-dai-q6-dev.16399",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "btfmslim_slave",
-		.codec_dai_name = "btfm_bt_sco_slim_tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.16399",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "btfmslim_slave",
+			.dai_name = "btfm_bt_sco_slim_tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_SLIMBUS_7_TX,
@@ -5381,10 +5891,19 @@ static struct snd_soc_dai_link msm_wcn_btfm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_SLIMBUS_8_TX,
 		.stream_name = "Slimbus8 Capture",
-		.cpu_dai_name = "msm-dai-q6-dev.16401",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "btfmslim_slave",
-		.codec_dai_name = "btfm_fm_slim_tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.16401",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "btfmslim_slave",
+			.dai_name = "btfm_fm_slim_tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_SLIMBUS_8_TX,
@@ -5398,11 +5917,20 @@ static struct snd_soc_dai_link msm_mi2s_be_dai_links[] = {
 	{
 		.name = LPASS_BE_PRI_MI2S_RX,
 		.stream_name = "Primary MI2S Playback",
-		.cpu_dai_name = "msm-dai-q6-mi2s.0",
-		.platform_name = "msm-pcm-routing",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-mi2s.0",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
 		//Bug702114, qiuyonghui.wt, 20211119, modify for audio bringup
-		.codec_dai_name = "fs18xx-aif",
-		.codec_name = "fs18xx",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "fs18xx",
+			.dai_name = "fs18xx-aif",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_PRI_MI2S_RX,
@@ -5414,10 +5942,19 @@ static struct snd_soc_dai_link msm_mi2s_be_dai_links[] = {
 	{
 		.name = LPASS_BE_PRI_MI2S_TX,
 		.stream_name = "Primary MI2S Capture",
-		.cpu_dai_name = "msm-dai-q6-mi2s.0",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-mi2s.0",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_PRI_MI2S_TX,
@@ -5428,10 +5965,19 @@ static struct snd_soc_dai_link msm_mi2s_be_dai_links[] = {
 	{
 		.name = LPASS_BE_SEC_MI2S_RX,
 		.stream_name = "Secondary MI2S Playback",
-		.cpu_dai_name = "msm-dai-q6-mi2s.1",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-mi2s.1",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_SECONDARY_MI2S_RX,
@@ -5443,10 +5989,19 @@ static struct snd_soc_dai_link msm_mi2s_be_dai_links[] = {
 	{
 		.name = LPASS_BE_SEC_MI2S_TX,
 		.stream_name = "Secondary MI2S Capture",
-		.cpu_dai_name = "msm-dai-q6-mi2s.1",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-mi2s.1",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_SECONDARY_MI2S_TX,
@@ -5457,10 +6012,19 @@ static struct snd_soc_dai_link msm_mi2s_be_dai_links[] = {
 	{
 		.name = LPASS_BE_TERT_MI2S_RX,
 		.stream_name = "Tertiary MI2S Playback",
-		.cpu_dai_name = "msm-dai-q6-mi2s.2",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-mi2s.2",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_TERTIARY_MI2S_RX,
@@ -5472,10 +6036,19 @@ static struct snd_soc_dai_link msm_mi2s_be_dai_links[] = {
 	{
 		.name = LPASS_BE_TERT_MI2S_TX,
 		.stream_name = "Tertiary MI2S Capture",
-		.cpu_dai_name = "msm-dai-q6-mi2s.2",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-mi2s.2",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_TERTIARY_MI2S_TX,
@@ -5486,10 +6059,19 @@ static struct snd_soc_dai_link msm_mi2s_be_dai_links[] = {
 	{
 		.name = LPASS_BE_QUAT_MI2S_RX,
 		.stream_name = "Quaternary MI2S Playback",
-		.cpu_dai_name = "msm-dai-q6-mi2s.3",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-mi2s.3",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_QUATERNARY_MI2S_RX,
@@ -5501,10 +6083,19 @@ static struct snd_soc_dai_link msm_mi2s_be_dai_links[] = {
 	{
 		.name = LPASS_BE_QUAT_MI2S_TX,
 		.stream_name = "Quaternary MI2S Capture",
-		.cpu_dai_name = "msm-dai-q6-mi2s.3",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-mi2s.3",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_QUATERNARY_MI2S_TX,
@@ -5519,10 +6110,19 @@ static struct snd_soc_dai_link msm_auxpcm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_AUXPCM_RX,
 		.stream_name = "AUX PCM Playback",
-		.cpu_dai_name = "msm-dai-q6-auxpcm.1",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-auxpcm.1",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_AUXPCM_RX,
@@ -5534,10 +6134,19 @@ static struct snd_soc_dai_link msm_auxpcm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_AUXPCM_TX,
 		.stream_name = "AUX PCM Capture",
-		.cpu_dai_name = "msm-dai-q6-auxpcm.1",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-auxpcm.1",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_AUXPCM_TX,
@@ -5549,10 +6158,19 @@ static struct snd_soc_dai_link msm_auxpcm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_SEC_AUXPCM_RX,
 		.stream_name = "Sec AUX PCM Playback",
-		.cpu_dai_name = "msm-dai-q6-auxpcm.2",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-auxpcm.2",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_SEC_AUXPCM_RX,
@@ -5564,10 +6182,19 @@ static struct snd_soc_dai_link msm_auxpcm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_SEC_AUXPCM_TX,
 		.stream_name = "Sec AUX PCM Capture",
-		.cpu_dai_name = "msm-dai-q6-auxpcm.2",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-auxpcm.2",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_SEC_AUXPCM_TX,
@@ -5579,10 +6206,19 @@ static struct snd_soc_dai_link msm_auxpcm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_TERT_AUXPCM_RX,
 		.stream_name = "Tert AUX PCM Playback",
-		.cpu_dai_name = "msm-dai-q6-auxpcm.3",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-auxpcm.3",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_TERT_AUXPCM_RX,
@@ -5593,10 +6229,19 @@ static struct snd_soc_dai_link msm_auxpcm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_TERT_AUXPCM_TX,
 		.stream_name = "Tert AUX PCM Capture",
-		.cpu_dai_name = "msm-dai-q6-auxpcm.3",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-auxpcm.3",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_TERT_AUXPCM_TX,
@@ -5608,10 +6253,19 @@ static struct snd_soc_dai_link msm_auxpcm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_QUAT_AUXPCM_RX,
 		.stream_name = "Quat AUX PCM Playback",
-		.cpu_dai_name = "msm-dai-q6-auxpcm.4",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-auxpcm.4",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_QUAT_AUXPCM_RX,
@@ -5622,10 +6276,19 @@ static struct snd_soc_dai_link msm_auxpcm_be_dai_links[] = {
 	{
 		.name = LPASS_BE_QUAT_AUXPCM_TX,
 		.stream_name = "Quat AUX PCM Capture",
-		.cpu_dai_name = "msm-dai-q6-auxpcm.4",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-auxpcm.4",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_QUAT_AUXPCM_TX,
@@ -5640,11 +6303,19 @@ static struct snd_soc_dai_link msm_rx_tx_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_RX_CDC_DMA_RX_0,
 		.stream_name = "RX CDC DMA0 Playback",
-		.cpu_dai_name = "msm-dai-cdc-dma-dev.45104",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "bolero_codec",
-		.codec_dai_name = "rx_macro_rx1",
-		.dynamic_be = 1,
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-cdc-dma-dev.45104",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "bolero_codec",
+			.dai_name = "rx_macro_rx1",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_RX_CDC_DMA_RX_0,
@@ -5656,11 +6327,19 @@ static struct snd_soc_dai_link msm_rx_tx_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_RX_CDC_DMA_RX_1,
 		.stream_name = "RX CDC DMA1 Playback",
-		.cpu_dai_name = "msm-dai-cdc-dma-dev.45106",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "bolero_codec",
-		.codec_dai_name = "rx_macro_rx2",
-		.dynamic_be = 1,
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-cdc-dma-dev.45106",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "bolero_codec",
+			.dai_name = "rx_macro_rx2",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_RX_CDC_DMA_RX_1,
@@ -5672,11 +6351,19 @@ static struct snd_soc_dai_link msm_rx_tx_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_RX_CDC_DMA_RX_2,
 		.stream_name = "RX CDC DMA2 Playback",
-		.cpu_dai_name = "msm-dai-cdc-dma-dev.45108",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "bolero_codec",
-		.codec_dai_name = "rx_macro_rx3",
-		.dynamic_be = 1,
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-cdc-dma-dev.45108",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "bolero_codec",
+			.dai_name = "rx_macro_rx3",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_RX_CDC_DMA_RX_2,
@@ -5688,11 +6375,19 @@ static struct snd_soc_dai_link msm_rx_tx_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_RX_CDC_DMA_RX_3,
 		.stream_name = "RX CDC DMA3 Playback",
-		.cpu_dai_name = "msm-dai-cdc-dma-dev.45110",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "bolero_codec",
-		.codec_dai_name = "rx_macro_rx4",
-		.dynamic_be = 1,
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-cdc-dma-dev.45110",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "bolero_codec",
+			.dai_name = "rx_macro_rx4",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_RX_CDC_DMA_RX_3,
@@ -5705,10 +6400,19 @@ static struct snd_soc_dai_link msm_rx_tx_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_TX_CDC_DMA_TX_3,
 		.stream_name = "TX CDC DMA3 Capture",
-		.cpu_dai_name = "msm-dai-cdc-dma-dev.45111",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "bolero_codec",
-		.codec_dai_name = "tx_macro_tx1",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-cdc-dma-dev.45111",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "bolero_codec",
+			.dai_name = "tx_macro_tx1",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_TX_CDC_DMA_TX_3,
@@ -5719,10 +6423,19 @@ static struct snd_soc_dai_link msm_rx_tx_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_TX_CDC_DMA_TX_4,
 		.stream_name = "TX CDC DMA4 Capture",
-		.cpu_dai_name = "msm-dai-cdc-dma-dev.45113",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "bolero_codec",
-		.codec_dai_name = "tx_macro_tx2",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-cdc-dma-dev.45113",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "bolero_codec",
+			.dai_name = "tx_macro_tx2",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_TX_CDC_DMA_TX_4,
@@ -5736,10 +6449,19 @@ static struct snd_soc_dai_link msm_va_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_VA_CDC_DMA_TX_0,
 		.stream_name = "VA CDC DMA0 Capture",
-		.cpu_dai_name = "msm-dai-cdc-dma-dev.45089",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "bolero_codec",
-		.codec_dai_name = "va_macro_tx1",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-cdc-dma-dev.45089",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "bolero_codec",
+			.dai_name = "va_macro_tx1",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.init = &msm_int_audrx_init,
@@ -5751,10 +6473,19 @@ static struct snd_soc_dai_link msm_va_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_VA_CDC_DMA_TX_1,
 		.stream_name = "VA CDC DMA1 Capture",
-		.cpu_dai_name = "msm-dai-cdc-dma-dev.45091",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "bolero_codec",
-		.codec_dai_name = "va_macro_tx2",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-cdc-dma-dev.45091",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "bolero_codec",
+			.dai_name = "va_macro_tx2",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_VA_CDC_DMA_TX_1,
@@ -5765,10 +6496,19 @@ static struct snd_soc_dai_link msm_va_cdc_dma_be_dai_links[] = {
 	{
 		.name = LPASS_BE_VA_CDC_DMA_TX_2,
 		.stream_name = "VA CDC DMA2 Capture",
-		.cpu_dai_name = "msm-dai-cdc-dma-dev.45093",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "bolero_codec",
-		.codec_dai_name = "va_macro_tx3",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-cdc-dma-dev.45093",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "bolero_codec",
+			.dai_name = "va_macro_tx3",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_VA_CDC_DMA_TX_2,
@@ -5782,10 +6522,19 @@ static struct snd_soc_dai_link msm_afe_rxtx_lb_be_dai_link[] = {
 	{
 		.name = LPASS_BE_AFE_LOOPBACK_TX,
 		.stream_name = "AFE Loopback Capture",
-		.cpu_dai_name = "msm-dai-q6-dev.24577",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-dev.24577",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_AFE_LOOPBACK_TX,
@@ -5807,94 +6556,99 @@ static struct snd_soc_dai_link msm_bengal_dai_links[
 			ARRAY_SIZE(msm_wcn_btfm_be_dai_links) +
 			ARRAY_SIZE(msm_tdm_be_dai_links)];
 
-static int msm_populate_dai_link_component_of_node(
-					struct snd_soc_card *card)
+/* Replace the name of a component by the node that the sound card lists for it */
+static int msm_resolve_component(struct device *dev, const char **name,
+				 struct device_node **of_node,
+				 const char *names, const char *nodes,
+				 bool required)
 {
-	int i, index, ret = 0;
-	struct device *cdev = card->dev;
-	struct snd_soc_dai_link *dai_link = card->dai_link;
 	struct device_node *np;
+	int index;
 
-	if (!cdev) {
-		dev_err(cdev, "%s: Sound card device memory NULL\n", __func__);
+	if (*of_node || !*name)
+		return 0;
+
+	index = of_property_match_string(dev->of_node, names, *name);
+	if (index < 0) {
+		if (!required)
+			return 0;
+		dev_err(dev, "%s: %s not found in %s\n", __func__, *name,
+			names);
+		return index;
+	}
+
+	np = of_parse_phandle(dev->of_node, nodes, index);
+	if (!np) {
+		dev_err(dev, "%s: no node for %s in %s\n", __func__, *name,
+			nodes);
 		return -ENODEV;
 	}
 
-	for (i = 0; i < card->num_links; i++) {
-		if (dai_link[i].platform_of_node && dai_link[i].cpu_of_node)
-			continue;
+	*of_node = np;
+	*name = NULL;
+	return 0;
+}
 
-		/* populate platform_of_node for snd card dai links */
-		if (dai_link[i].platform_name &&
-		    !dai_link[i].platform_of_node) {
-			index = of_property_match_string(cdev->of_node,
-						"asoc-platform-names",
-						dai_link[i].platform_name);
-			if (index < 0) {
-				dev_err(cdev,
-				"%s: No match found for platform name: %s\n",
-				__func__, dai_link[i].platform_name);
-				ret = index;
-				goto err;
-			}
-			np = of_parse_phandle(cdev->of_node, "asoc-platform",
-					      index);
-			if (!np) {
-				dev_err(cdev,
-				"%s: retrieving phandle for platform %s, index %d failed\n",
-				__func__, dai_link[i].platform_name,
-				index);
-				ret = -ENODEV;
-				goto err;
-			}
-			dai_link[i].platform_of_node = np;
-			dai_link[i].platform_name = NULL;
+/*
+ * DPCM refuses a backend link with a direction that its CPU DAI does not
+ * support, so drop the directions without data lines.
+ */
+static void msm_mi2s_check_lines(struct snd_soc_dai_link *link)
+{
+	struct device_node *np = link->cpus ? link->cpus->of_node : NULL;
+	u32 lines;
+
+	if (!link->no_pcm || !np)
+		return;
+
+	if (!of_property_read_u32(np, "qcom,msm-mi2s-rx-lines", &lines) &&
+	    !lines)
+		link->dpcm_playback = 0;
+
+	if (!of_property_read_u32(np, "qcom,msm-mi2s-tx-lines", &lines) &&
+	    !lines)
+		link->dpcm_capture = 0;
+}
+
+static int msm_populate_dai_link_component_of_node(
+					struct snd_soc_card *card)
+{
+	struct snd_soc_dai_link_component *c;
+	struct snd_soc_dai_link *link;
+	int i, j, ret;
+
+	for_each_card_prelinks(card, i, link) {
+		for_each_link_platforms(link, j, c) {
+			ret = msm_resolve_component(card->dev, &c->name,
+						    &c->of_node,
+						    "asoc-platform-names",
+						    "asoc-platform", true);
+			if (ret)
+				return ret;
 		}
 
-		/* populate cpu_of_node for snd card dai links */
-		if (dai_link[i].cpu_dai_name && !dai_link[i].cpu_of_node) {
-			index = of_property_match_string(cdev->of_node,
-						 "asoc-cpu-names",
-						 dai_link[i].cpu_dai_name);
-			if (index >= 0) {
-				np = of_parse_phandle(cdev->of_node, "asoc-cpu",
-						index);
-				if (!np) {
-					dev_err(cdev,
-					"%s: retrieving phandle for cpu dai %s failed\n",
-					__func__,
-					dai_link[i].cpu_dai_name);
-					ret = -ENODEV;
-					goto err;
-				}
-				dai_link[i].cpu_of_node = np;
-				dai_link[i].cpu_dai_name = NULL;
-			}
+		for_each_link_cpus(link, j, c) {
+			ret = msm_resolve_component(card->dev, &c->dai_name,
+						    &c->of_node,
+						    "asoc-cpu-names",
+						    "asoc-cpu", false);
+			if (ret)
+				return ret;
 		}
 
-		/* populate codec_of_node for snd card dai links */
-		if (dai_link[i].codec_name && !dai_link[i].codec_of_node) {
-			index = of_property_match_string(cdev->of_node,
-						 "asoc-codec-names",
-						 dai_link[i].codec_name);
-			if (index < 0)
-				continue;
-			np = of_parse_phandle(cdev->of_node, "asoc-codec",
-					      index);
-			if (!np) {
-				dev_err(cdev,
-				"%s: retrieving phandle for codec %s failed\n",
-				__func__, dai_link[i].codec_name);
-				ret = -ENODEV;
-				goto err;
-			}
-			dai_link[i].codec_of_node = np;
-			dai_link[i].codec_name = NULL;
+		for_each_link_codecs(link, j, c) {
+			ret = msm_resolve_component(card->dev, &c->name,
+						    &c->of_node,
+						    "asoc-codec-names",
+						    "asoc-codec", false);
+			if (ret)
+				return ret;
 		}
+
+		msm_mi2s_check_lines(link);
 	}
 
-err:
-	return ret;
+	return 0;
 }
 
 static int msm_audrx_stub_init(struct snd_soc_pcm_runtime *rtd)
@@ -5940,16 +6694,24 @@ static struct snd_soc_dai_link msm_stub_fe_dai_links[] = {
 	{
 		.name = "MSMSTUB Media1",
 		.stream_name = "MultiMedia1",
-		.cpu_dai_name = "MultiMedia1",
-		.platform_name = "msm-pcm-dsp.0",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "MultiMedia1",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-dsp.0",
+		},
+		.num_platforms = 1,
 		.dynamic = 1,
-		.async_ops = ASYNC_DPCM_SND_SOC_PREPARE,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			SND_SOC_DPCM_TRIGGER_POST},
-		.codec_dai_name = "snd-soc-dummy-dai",
-		.codec_name = "snd-soc-dummy",
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "snd-soc-dummy",
+			.dai_name = "snd-soc-dummy-dai",
+		},
+		.num_codecs = 1,
 		.ignore_suspend = 1,
 		/* this dainlink has playback support */
 		.ignore_pmdown_time = 1,
@@ -5962,10 +6724,19 @@ static struct snd_soc_dai_link msm_stub_be_dai_links[] = {
 	{
 		.name = LPASS_BE_AUXPCM_RX,
 		.stream_name = "AUX PCM Playback",
-		.cpu_dai_name = "msm-dai-q6-auxpcm.1",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-rx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-auxpcm.1",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-rx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_AUXPCM_RX,
@@ -5978,10 +6749,19 @@ static struct snd_soc_dai_link msm_stub_be_dai_links[] = {
 	{
 		.name = LPASS_BE_AUXPCM_TX,
 		.stream_name = "AUX PCM Capture",
-		.cpu_dai_name = "msm-dai-q6-auxpcm.1",
-		.platform_name = "msm-pcm-routing",
-		.codec_name = "msm-stub-codec.1",
-		.codec_dai_name = "msm-stub-tx",
+		.cpus = &(struct snd_soc_dai_link_component) {
+			.dai_name = "msm-dai-q6-auxpcm.1",
+		},
+		.num_cpus = 1,
+		.platforms = &(struct snd_soc_dai_link_component) {
+			.name = "msm-pcm-routing",
+		},
+		.num_platforms = 1,
+		.codecs = &(struct snd_soc_dai_link_component) {
+			.name = "msm-stub-codec.1",
+			.dai_name = "msm-stub-tx",
+		},
+		.num_codecs = 1,
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		.id = MSM_BACKEND_DAI_AUXPCM_TX,
@@ -6005,7 +6785,7 @@ static const struct of_device_id bengal_asoc_machine_of_match[]  = {
 
 static int msm_snd_card_bengal_late_probe(struct snd_soc_card *card)
 {
-	struct snd_soc_component *component;
+	struct snd_soc_component *component = NULL, *c;
 	struct platform_device *pdev = NULL;
 	char *data = NULL;
 	int ret = 0, i = 0;
@@ -6013,20 +6793,23 @@ static int msm_snd_card_bengal_late_probe(struct snd_soc_card *card)
 
 	for (i = 0; i < card->num_aux_devs; i++)
 	{
-		if (msm_aux_dev[i].name != NULL ) {
-			if (strstr(msm_aux_dev[i].name, "wsa"))
+		if (msm_aux_dev[i].dlc.of_node) {
+			if (strstr(msm_aux_dev[i].dlc.of_node->name, "wsa"))
 				continue;
 		}
 
-		if (msm_aux_dev[i].codec_of_node) {
+		if (msm_aux_dev[i].dlc.of_node) {
 			pdev = of_find_device_by_node(
-					msm_aux_dev[i].codec_of_node);
+					msm_aux_dev[i].dlc.of_node);
 			if (pdev) {
 				data = (char*) of_device_get_match_data(
 							&pdev->dev);
-				component = soc_find_component(
-					    msm_aux_dev[i].codec_of_node,
-					    NULL);
+				/* client_mutex is already held here */
+				for_each_card_components(card, c) {
+					if (c->dev == &pdev->dev)
+						component = c;
+				}
+				put_device(&pdev->dev);
 			}
 		}
 	}
@@ -6248,7 +7031,7 @@ static int msm_aux_codec_init(struct snd_soc_component *component)
 
 	pdata = snd_soc_card_get_drvdata(component->card);
 	if (!pdata->codec_root) {
-		entry = snd_info_create_subdir(card->module, "codecs",
+		entry = snd_info_create_module_entry(card->module, "codecs",
 						 card->proc_root);
 		if (!entry) {
 			dev_dbg(component->dev, "%s: Cannot create codecs module entry\n",
@@ -6261,14 +7044,14 @@ static int msm_aux_codec_init(struct snd_soc_component *component)
 
 	for (i = 0; i < component->card->num_aux_devs; i++)
 	{
-		if (msm_aux_dev[i].name != NULL ) {
-			if (strstr(msm_aux_dev[i].name, "wsa"))
+		if (msm_aux_dev[i].dlc.of_node) {
+			if (strstr(msm_aux_dev[i].dlc.of_node->name, "wsa"))
 				continue;
 		}
 
-		if (msm_aux_dev[i].codec_of_node) {
+		if (msm_aux_dev[i].dlc.of_node) {
 			pdev = of_find_device_by_node(
-				msm_aux_dev[i].codec_of_node);
+				msm_aux_dev[i].dlc.of_node);
 			if (pdev)
 				data = (char*) of_device_get_match_data(
 							&pdev->dev);
@@ -6290,6 +7073,28 @@ static int msm_aux_codec_init(struct snd_soc_component *component)
 	}
 err:
 	return ret;
+}
+
+/* The codecs are platform devices, the analog WSA881x is on I2C */
+static bool msm_component_registered(struct device_node *np)
+{
+	struct platform_device *pdev = of_find_device_by_node(np);
+	struct i2c_client *client;
+	bool found;
+
+	if (pdev) {
+		found = snd_soc_lookup_component(&pdev->dev, NULL);
+		put_device(&pdev->dev);
+		return found;
+	}
+
+	client = of_find_i2c_device_by_node(np);
+	if (!client)
+		return false;
+
+	found = snd_soc_lookup_component(&client->dev, NULL);
+	put_device(&client->dev);
+	return found;
 }
 
 static int msm_init_aux_dev(struct platform_device *pdev,
@@ -6394,7 +7199,7 @@ static int msm_init_aux_dev(struct platform_device *pdev,
 			ret = -EINVAL;
 			goto err;
 		}
-		if (soc_find_component_locked(wsa_of_node, NULL)) {
+		if (msm_component_registered(wsa_of_node)) {
 			/* WSA device registered with ALSA core */
 			wsa881x_dev_info[found].of_node = wsa_of_node;
 			wsa881x_dev_info[found].index = i;
@@ -6491,7 +7296,7 @@ codec_aux_dev:
 			ret = -EINVAL;
 			goto err;
 		}
-		if (soc_find_component_locked(aux_codec_of_node, NULL)) {
+		if (msm_component_registered(aux_codec_of_node)) {
 			/* AUX codec registered with ALSA core */
 			aux_cdc_dev_info[codecs_found].of_node =
 						aux_codec_of_node;
@@ -6553,27 +7358,21 @@ aux_dev_register:
 		}
 
 		snprintf(dev_name_str, strlen("wsa881x.%d"), "wsa881x.%d", i);
-		msm_aux_dev[i].name = dev_name_str;
-		msm_aux_dev[i].codec_name = NULL;
-		msm_aux_dev[i].codec_of_node =
+		msm_aux_dev[i].dlc.of_node =
 					wsa881x_dev_info[i].of_node;
 		msm_aux_dev[i].init = NULL;
-		msm_codec_conf[i].dev_name = NULL;
 		msm_codec_conf[i].name_prefix = auxdev_name_prefix[0];
-		msm_codec_conf[i].of_node =
+		msm_codec_conf[i].dlc.of_node =
 				wsa881x_dev_info[i].of_node;
 	}
 
 	for (i = 0; i < codec_aux_dev_cnt; i++) {
-		msm_aux_dev[wsa_max_devs + i].name = NULL;
-		msm_aux_dev[wsa_max_devs + i].codec_name = NULL;
-		msm_aux_dev[wsa_max_devs + i].codec_of_node =
+		msm_aux_dev[wsa_max_devs + i].dlc.of_node =
 					aux_cdc_dev_info[i].of_node;
 		msm_aux_dev[wsa_max_devs + i].init =  msm_aux_codec_init;
-		msm_codec_conf[wsa_max_devs + i].dev_name = NULL;
 		msm_codec_conf[wsa_max_devs + i].name_prefix =
 						NULL;
-		msm_codec_conf[wsa_max_devs + i].of_node =
+		msm_codec_conf[wsa_max_devs + i].dlc.of_node =
 				aux_cdc_dev_info[i].of_node;
 	}
 
@@ -6636,7 +7435,6 @@ static int bengal_ssr_enable(struct device *dev, void *data)
 		dev_dbg(dev, "%s: TODO\n", __func__);
 	}
 
-	snd_soc_card_change_online_state(card, 1);
 	dev_dbg(dev, "%s: setting snd_card to ONLINE\n", __func__);
 
 err:
@@ -6654,7 +7452,6 @@ static void bengal_ssr_disable(struct device *dev, void *data)
 	}
 
 	dev_dbg(dev, "%s: setting snd_card to OFFLINE\n", __func__);
-	snd_soc_card_change_online_state(card, 0);
 
 	if (!strcmp(card->name, "bengal-stub-snd-card")) {
 		/* TODO */
@@ -6748,6 +7545,16 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
 			__func__, ret);
 		goto err;
 	}
+
+	/*
+	 * The routing in DT covers all variants, so some widgets may not exist.
+	 * The core only ignores that for the routes of the card driver.
+	 */
+	card->dapm_routes = card->of_dapm_routes;
+	card->num_dapm_routes = card->num_of_dapm_routes;
+	card->of_dapm_routes = NULL;
+	card->num_of_dapm_routes = 0;
+	card->disable_route_checks = true;
 
 	ret = msm_populate_dai_link_component_of_node(card);
 	if (ret) {
