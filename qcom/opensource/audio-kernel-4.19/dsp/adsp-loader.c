@@ -11,7 +11,6 @@
 #include <linux/delay.h>
 #include <linux/platform_device.h>
 #include <ipc/apr.h>
-#include <dsp/q6-apr-compat.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/of_platform.h>
@@ -81,6 +80,8 @@ static struct rproc *adsp_find_rproc(void)
 	np = of_find_compatible_node(NULL, NULL, "qcom,kona-adsp-pas");
 	if (!np)
 		np = of_find_compatible_node(NULL, NULL, "qcom,sm8250-adsp-pas");
+	if (!np)
+		np = of_find_compatible_node(NULL, NULL, "qcom,bengal-adsp-pas");
 	if (!np)
 		return NULL;
 
