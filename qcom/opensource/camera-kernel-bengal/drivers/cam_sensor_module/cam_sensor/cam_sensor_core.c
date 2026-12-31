@@ -13,8 +13,6 @@
 #include "cam_common_util.h"
 #include "cam_packet_util.h"
 
-#include <linux/hardware_info.h>  //bug594012 liuxingyu.wt, add, 20201021 ,add camera info interface for factory app
-
 //+bug535065,liuxingyu.wt,ADD,2020/05/05,bring up s5k4h7 dongci
 #include "eepromWriteInitParamsBeforeReadCalData/eepromWriteInitParmsBeforeReadCalData.h"
 //-bug535065,liuxingyu.wt,ADD,2020/05/05,bring up s5k4h7 dongci
@@ -964,46 +962,6 @@ int cam_sensor_match_id(struct cam_sensor_ctrl_t *s_ctrl)
 		return -ENODEV;
 	}
 	//-bug535065,liuxingyu.wt,modity,2020/05/05,bring up s5k4h7 dongci
-
-    //+bug594012 liuxingyu.wt, add, 20201021 ,add camera info interface for factory app
-	if ( slave_info->sensor_id == 0x4608){
-		hardwareinfo_set_prop(HARDWARE_BACK_CAM,"n19_hi846_back_txd");
-		hardwareinfo_set_prop(HARDWARE_BACK_CAM_MOUDULE_ID,"tongxingda");
-	}else if ( slave_info->sensor_id == 0x487B){
-		hardwareinfo_set_prop(HARDWARE_BACK_CAM,"n19_s5k4h7yx_back_helitai");
-		hardwareinfo_set_prop(HARDWARE_BACK_CAM_MOUDULE_ID,"helitai");
-	}else if ( slave_info->sensor_id == 0x0556){
-		hardwareinfo_set_prop(HARDWARE_FRONT_CAM,"n19_hi556_front_shengtai");
-		hardwareinfo_set_prop(HARDWARE_FRONT_CAM_MOUDULE_ID,"shengtai");
-	}else if ( slave_info->sensor_id == 0x5035){
-		if(s_ctrl->sensordata->slave_info.sensor_slave_addr == 0x7e){
-			hardwareinfo_set_prop(HARDWARE_FRONT_CAM,"n19_gc5035_front_qunhui");
-			hardwareinfo_set_prop(HARDWARE_FRONT_CAM_MOUDULE_ID,"qunhui");
-		} else if(s_ctrl->sensordata->slave_info.sensor_slave_addr == 0x6e){
-			hardwareinfo_set_prop(HARDWARE_FRONT_CAM,"n19_gc5035_front_cxt");
-			hardwareinfo_set_prop(HARDWARE_FRONT_CAM_MOUDULE_ID,"cxt");
-		}
-	}else if ( slave_info->sensor_id == 0x487C){
-		hardwareinfo_set_prop(HARDWARE_BACK_CAM,"n19_s5k4h7yx_back_dongci");
-		hardwareinfo_set_prop(HARDWARE_BACK_CAM_MOUDULE_ID,"dongci");
-	}else if ( slave_info->sensor_id == 0x8044){
-		hardwareinfo_set_prop(HARDWARE_BACK_CAM,"n19_gc8034_back_cxt");
-		hardwareinfo_set_prop(HARDWARE_BACK_CAM_MOUDULE_ID,"cxt");
-	//+bug535065,qinduilin.wt,ADD,2021/01/18,add union image gc5035 bring up
-	}else if ( slave_info->sensor_id == 0x5036){
-		hardwareinfo_set_prop(HARDWARE_FRONT_CAM,"n19_gc5035_front_unionimage");
-		hardwareinfo_set_prop(HARDWARE_FRONT_CAM_MOUDULE_ID,"unionimage");
-	}else if ( slave_info->sensor_id == 0x5037){
-		hardwareinfo_set_prop(HARDWARE_FRONT_CAM,"n19_gc5035_front_cxt");
-		hardwareinfo_set_prop(HARDWARE_FRONT_CAM_MOUDULE_ID,"cxt");
-	//+bug535065 huangzheng1.wt, add, 202102022 ,add camera info interface for factory app
-	}else if ( slave_info->sensor_id == 0x0802){
-		hardwareinfo_set_prop(HARDWARE_BACK_CAM,"n19_c8490_back_dongci");
-		hardwareinfo_set_prop(HARDWARE_BACK_CAM_MOUDULE_ID,"dongci");
-	}
-	//-bug535065 huangzheng1.wt, add, 202102022 ,add camera info interface for factory app
-	//-bug535065,qinduilin.wt,ADD,2021/01/18,add union image gc5035 bring up
-	//-bug594012 liuxingyu.wt, add, 20201021 ,add camera info interface for factory app
 
 	return rc;
 }
