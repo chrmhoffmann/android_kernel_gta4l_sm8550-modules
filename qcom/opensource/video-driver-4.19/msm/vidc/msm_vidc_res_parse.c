@@ -415,19 +415,6 @@ static int msm_vidc_populate_bus(struct device *dev,
 		goto err_bus;
 	}
 
-	rc = of_property_read_u32(dev->of_node, "qcom,bus-master",
-			&bus->master);
-	if (rc) {
-		d_vpr_e("'bus-master' not found in node\n");
-		goto err_bus;
-	}
-
-	rc = of_property_read_u32(dev->of_node, "qcom,bus-slave", &bus->slave);
-	if (rc) {
-		d_vpr_e("'bus-slave' not found in node\n");
-		goto err_bus;
-	}
-
 	rc = of_property_read_string(dev->of_node, "qcom,mode",
 			&bus->mode);
 
@@ -448,8 +435,8 @@ static int msm_vidc_populate_bus(struct device *dev,
 
 	buses->count++;
 	bus->dev = dev;
-	d_vpr_h("Found bus %s [%d->%d] with mode %s\n",
-			bus->name, bus->master, bus->slave, bus->mode);
+	d_vpr_h("Found bus %s with mode %s\n",
+			bus->name, bus->mode);
 err_bus:
 	return rc;
 }
