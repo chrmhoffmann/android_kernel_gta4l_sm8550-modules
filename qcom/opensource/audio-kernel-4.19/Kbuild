@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+obj-m := ipc/ dsp/ dsp/codecs/ soc/ asoc/ asoc/codecs/ asoc/codecs/bolero/ \
+	asoc/codecs/rouleur/ asoc/codecs/wcd937x/ asoc/codecs/foursemi/
+
+# Used by all directories below
+subdir-ccflags-y += -I$(AUDIO_ROOT)/include -I$(AUDIO_ROOT)/include/uapi \
+	-I$(srctree)/drivers/pinctrl -I$(srctree)/drivers/base/regmap \
+	-include $(AUDIO_ROOT)/include/audio-qcom-compat.h \
+	-Wno-unused-but-set-variable -Wno-unused-const-variable
