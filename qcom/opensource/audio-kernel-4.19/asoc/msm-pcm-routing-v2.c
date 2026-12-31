@@ -31653,12 +31653,30 @@ static void msm_routing_pcm_destruct(struct snd_soc_component *component,
 	msm_pcm_routing_hwdep_free(pcm);
 }
 
+/*
+ * The routing widgets use the register field for the port number, there is no
+ * hardware register. DAPM reports an error without these functions.
+ */
+static unsigned int msm_routing_reg_read(struct snd_soc_component *component,
+					 unsigned int reg)
+{
+	return 0;
+}
+
+static int msm_routing_reg_write(struct snd_soc_component *component,
+				 unsigned int reg, unsigned int val)
+{
+	return 0;
+}
+
 static struct snd_soc_component_driver msm_soc_routing_component = {
 	.name		= DRV_NAME,
 	.hw_params	= msm_pcm_routing_component_hw_params,
 	.close		= msm_pcm_routing_component_close,
 	.prepare	= msm_pcm_routing_component_prepare,
 	.probe		= msm_routing_probe,
+	.read		= msm_routing_reg_read,
+	.write		= msm_routing_reg_write,
 	.pcm_construct	= msm_routing_pcm_construct,
 	.pcm_destruct	= msm_routing_pcm_destruct,
 };
