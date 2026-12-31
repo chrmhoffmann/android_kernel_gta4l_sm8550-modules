@@ -9,7 +9,6 @@
 
 #include <ipc/apr.h>
 #include <linux/msm_audio.h>
-#include <dsp/q6-apr-compat.h>
 
 /* number of threshold levels in speaker protection module */
 #define MAX_CPS_LEVELS 3
