@@ -820,9 +820,9 @@ static struct msm_vidc_codec_capability kona_capabilities[] = {
 	{CAP_I_FRAME_QP, ENC, VP8|VP9, 0, 127, 1, 20},
 	{CAP_P_FRAME_QP, ENC, VP8|VP9, 0, 127, 1, 40},
 	{CAP_B_FRAME_QP, ENC, VP8|VP9, 0, 127, 1, 40},
-	/* 128 slices */
-	{CAP_SLICE_BYTE, ENC, H264|HEVC, 1, 128, 1, 10},
-	{CAP_SLICE_MB, ENC, H264|HEVC, 1, 128, 1, 10},
+	/* 10 slices */
+	{CAP_SLICE_BYTE, ENC, H264|HEVC, 1, 10, 1, 10},
+	{CAP_SLICE_MB, ENC, H264|HEVC, 1, 10, 1, 10},
 	{CAP_MAX_VIDEOCORES, DOMAINS_ALL, CODECS_ALL, 0, 1, 1, 1},
 
 	/* VP8 specific */
@@ -2099,7 +2099,7 @@ static const struct of_device_id msm_vidc_dt_match[] = {
 	{},
 };
 
-MODULE_DEVICE_TABLE(of, msm_vidc_dt_match);
+/* MODULE_DEVICE_TABLE exported by msm_v4l2_vidc.c */
 
 static int msm_vidc_read_efuse(
 		struct msm_vidc_platform_data *data, struct device *dev)
@@ -2140,6 +2140,28 @@ static int msm_vidc_read_efuse(
 		}
 	}
 	return 0;
+}
+
+
+static int vidc_of_fdt_get_ddrtype(void)
+{
+	struct device_node *mem;
+	u32 ddr_type = DDR_TYPE_LPDDR5;
+
+	mem = of_find_node_by_path("/memory");
+	if (!mem)
+		return -ENOENT;
+	if (of_property_read_u32(mem, "ddr_device_type", &ddr_type)) {
+		of_node_put(mem);
+		return -ENOENT;
+	}
+	of_node_put(mem);
+	return (int)ddr_type;
+}
+
+static inline int of_fdt_get_ddrrank(int channel)
+{
+	return 2;
 }
 
 static int msm_vidc_read_rank(
@@ -2207,7 +2229,7 @@ void *vidc_get_drv_data(struct device *dev)
 			driver_data->codec_caps_count = ARRAY_SIZE(lito_capabilities_v1);
 		}
 	} else if (!strcmp(match->compatible, "qcom,kona-vidc")) {
-		ddr_type = of_fdt_get_ddrtype();
+		ddr_type = vidc_of_fdt_get_ddrtype();
 		if (ddr_type == -ENOENT)
 			d_vpr_e("Failed to get ddr type, use LPDDR5\n");
 
@@ -2220,7 +2242,7 @@ void *vidc_get_drv_data(struct device *dev)
 			ddr_type, driver_data->ubwc_config ?
 			driver_data->ubwc_config->highest_bank_bit : -1);
 	} else if (!strcmp(match->compatible, "qcom,qcs8250-vidc")) {
-		ddr_type = of_fdt_get_ddrtype();
+		ddr_type = vidc_of_fdt_get_ddrtype();
 		if (ddr_type == -ENOENT)
 			d_vpr_e("Failed to get ddr type, use LPDDR5\n");
 

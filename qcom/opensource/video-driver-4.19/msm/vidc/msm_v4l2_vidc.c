@@ -53,7 +53,6 @@ static int msm_v4l2_open(struct file *filp)
 		core->id, vid_dev->type);
 		return -ENOMEM;
 	}
-	clear_bit(V4L2_FL_USES_V4L2_FH, &vdev->flags);
 	filp->private_data = &(vidc_inst->event_handler);
 	trace_msm_v4l2_vidc_open_end("msm v4l2_open end");
 	return 0;
@@ -226,8 +225,8 @@ static long msm_v4l2_default(struct file *file, void *fh,
 
 const struct v4l2_ioctl_ops msm_v4l2_ioctl_ops = {
 	.vidioc_querycap = msm_v4l2_querycap,
-	.vidioc_enum_fmt_vid_cap_mplane = msm_v4l2_enum_fmt,
-	.vidioc_enum_fmt_vid_out_mplane = msm_v4l2_enum_fmt,
+	.vidioc_enum_fmt_vid_cap = msm_v4l2_enum_fmt,
+	.vidioc_enum_fmt_vid_out = msm_v4l2_enum_fmt,
 	.vidioc_s_fmt_vid_cap_mplane = msm_v4l2_s_fmt,
 	.vidioc_s_fmt_vid_out_mplane = msm_v4l2_s_fmt,
 	.vidioc_g_fmt_vid_cap_mplane = msm_v4l2_g_fmt,
@@ -251,7 +250,7 @@ const struct v4l2_ioctl_ops msm_v4l2_ioctl_ops = {
 
 static const struct v4l2_ioctl_ops msm_v4l2_enc_ioctl_ops = { 0 };
 
-static unsigned int msm_v4l2_poll(struct file *filp,
+static __poll_t msm_v4l2_poll(struct file *filp,
 	struct poll_table_struct *pt)
 {
 	struct msm_vidc_inst *vidc_inst = get_vidc_inst(filp, NULL);
@@ -455,6 +454,8 @@ static int msm_vidc_register_video_device(enum session_type sess_type,
 	core->vdev[sess_type].vdev.fops = &msm_v4l2_vidc_fops;
 	core->vdev[sess_type].vdev.ioctl_ops = &msm_v4l2_ioctl_ops;
 	core->vdev[sess_type].vdev.vfl_dir = VFL_DIR_M2M;
+	core->vdev[sess_type].vdev.device_caps = V4L2_CAP_VIDEO_CAPTURE_MPLANE |
+		V4L2_CAP_VIDEO_OUTPUT_MPLANE | V4L2_CAP_STREAMING;
 	core->vdev[sess_type].type = sess_type;
 	core->vdev[sess_type].vdev.v4l2_dev = &core->v4l2_dev;
 	rc = video_register_device(&core->vdev[sess_type].vdev,
@@ -584,10 +585,8 @@ static int msm_vidc_probe_vidc_device(struct platform_device *pdev)
 	list_add_tail(&core->list, &vidc_driver->cores);
 	mutex_unlock(&vidc_driver->lock);
 
-#ifdef CONFIG_DEBUG_FS
 	core->debugfs_root = msm_vidc_debugfs_init_core(
 		core, vidc_driver->debugfs_root);
-#endif
 
 	vidc_driver->sku_version = core->resources.sku_version;
 
@@ -786,12 +785,9 @@ static int __init msm_vidc_init(void)
 
 	INIT_LIST_HEAD(&vidc_driver->cores);
 	mutex_init(&vidc_driver->lock);
-
-#ifdef CONFIG_DEBUG_FS
 	vidc_driver->debugfs_root = msm_vidc_debugfs_init_drv();
 	if (!vidc_driver->debugfs_root)
 		d_vpr_e("Failed to create debugfs for msm_vidc\n");
-#endif
 
 	rc = platform_driver_register(&msm_vidc_driver);
 	if (rc) {

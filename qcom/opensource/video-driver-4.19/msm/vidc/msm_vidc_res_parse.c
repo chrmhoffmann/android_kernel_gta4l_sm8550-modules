@@ -1109,13 +1109,17 @@ static int msm_vidc_populate_context_bank(struct device *dev,
 	d_vpr_h("%s: context bank has name %s\n", __func__, cb->name);
 	rc = of_property_read_u32_array(np, "virtual-addr-pool",
 			(u32 *)&cb->addr_range, 2);
+	if (rc)
+		rc = of_property_read_u32_array(np, "qcom,iommu-dma-addr-pool",
+				(u32 *)&cb->addr_range, 2);
 	if (rc) {
 		d_vpr_e("Could not read addr pool: context bank: %s %d\n",
 			cb->name, rc);
 		goto err_setup_cb;
 	}
 
-	cb->is_secure = of_property_read_bool(np, "qcom,secure-context-bank");
+	cb->is_secure = of_property_read_bool(np, "qcom,secure-context-bank") ||
+		of_property_read_bool(np, "qcom,iommu-vmid");
 	d_vpr_h("context bank %s: secure = %d\n",
 			cb->name, cb->is_secure);
 

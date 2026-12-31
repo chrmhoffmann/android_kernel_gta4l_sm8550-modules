@@ -583,8 +583,13 @@ int msm_comm_ctrl_init(struct msm_vidc_inst *inst,
 	for (; idx < (int) num_ctrls; idx++) {
 		struct v4l2_ctrl *ctrl = NULL;
 
-		if (IS_PRIV_CTRL(drv_ctrls[idx].id)) {
-			/*add private control*/
+		/*
+		 * Venus extends the standard bitrate menu through CQ at index 5.
+		 * The core's standard menu ends at index 2, so validating a
+		 * vendor value against it would dereference NULL or read past it.
+		 */
+		if (IS_PRIV_CTRL(drv_ctrls[idx].id) ||
+		    drv_ctrls[idx].id == V4L2_CID_MPEG_VIDEO_BITRATE_MODE) {
 			ctrl_cfg.def = drv_ctrls[idx].default_value;
 			ctrl_cfg.flags = 0;
 			ctrl_cfg.id = drv_ctrls[idx].id;
@@ -817,8 +822,8 @@ int msm_comm_get_inst_load(struct msm_vidc_inst *inst,
 	 *                 |          res * max(op, fps)|
 	 * ----------------|----------------------------|
 	 */
-	if (!is_supported_session(inst) ||
-		is_thumbnail_session(inst) ||
+
+	if (is_thumbnail_session(inst) ||
 		(!is_realtime_session(inst) &&
 		 quirks == LOAD_ADMISSION_CONTROL)) {
 		load = 0;
@@ -858,6 +863,7 @@ int msm_comm_get_device_load(struct msm_vidc_core *core,
 	list_for_each_entry(inst, &core->instances, list) {
 		if (inst->session_type != sess_type)
 			continue;
+
 		if (load_type == MSM_VIDC_VIDEO && !is_video_session(inst))
 			continue;
 		else if (load_type == MSM_VIDC_IMAGE && !is_grid_session(inst))
@@ -2752,7 +2758,7 @@ exit:
 	put_inst(inst);
 }
 
-void handle_cmd_response(u32 cmd, void *data)
+void handle_cmd_response(enum hal_command_response cmd, void *data)
 {
 	switch (cmd) {
 	case HAL_SYS_INIT_DONE:
@@ -3546,8 +3552,7 @@ static int msm_vidc_load_resources(int flipped_state,
 			"H/W is overloaded. needed: %d max: %d\n",
 			video_load, max_video_load);
 		msm_vidc_print_running_insts(inst->core);
-		inst->supported = false;
-		return -ENOMEM;
+		return -EBUSY;
 	}
 
 	if (video_load + image_load > max_video_load + max_image_load) {
@@ -3555,8 +3560,7 @@ static int msm_vidc_load_resources(int flipped_state,
 			"H/W is overloaded. needed: [video + image][%d + %d], max: [video + image][%d + %d]\n",
 			video_load, image_load, max_video_load, max_image_load);
 		msm_vidc_print_running_insts(inst->core);
-		inst->supported = false;
-		return -ENOMEM;
+		return -EBUSY;
 	}
 
 	hdev = core->device;
@@ -4746,27 +4750,40 @@ int msm_comm_qbuf(struct msm_vidc_inst *inst, struct msm_vidc_buffer *mbuf)
 		return -EINVAL;
 	}
 
+	mutex_lock(&inst->registeredbufs.lock);
 	if (inst->state != MSM_VIDC_START_DONE) {
 		mbuf->flags |= MSM_VIDC_FLAG_DEFERRED;
+		mutex_unlock(&inst->registeredbufs.lock);
 		print_vidc_buffer(VIDC_HIGH, "qbuf deferred", inst, mbuf);
 		return 0;
 	}
 
+	mbuf->flags &= ~MSM_VIDC_FLAG_DEFERRED;
+	if (mbuf->flags & MSM_VIDC_FLAG_QUEUED) {
+		mutex_unlock(&inst->registeredbufs.lock);
+		print_vidc_buffer(VIDC_HIGH, "qbuf queued", inst, mbuf);
+		return 0;
+	}
+	mbuf->flags |= MSM_VIDC_FLAG_QUEUED;
+	mutex_unlock(&inst->registeredbufs.lock);
 	do_bw_calc = mbuf->vvb.vb2_buf.type == INPUT_MPLANE;
 	rc = msm_comm_scale_clocks_and_bus(inst, do_bw_calc);
 	if (rc)
 		s_vpr_e(inst->sid, "%s: scale clock & bw failed\n", __func__);
-
+	mutex_lock(&inst->registeredbufs.lock);
 	print_vidc_buffer(VIDC_HIGH|VIDC_PERF, "qbuf", inst, mbuf);
 	ctrl = get_ctrl(inst, V4L2_CID_MPEG_VIDC_SUPERFRAME);
-	if (ctrl->val)
+	if (ctrl->val) {
 		rc = msm_comm_qbuf_superframe_to_hfi(inst, mbuf);
-	else
+	}
+	else {
 		rc = msm_comm_qbuf_to_hfi(inst, mbuf);
+	}
 	if (rc)
 		s_vpr_e(inst->sid, "%s: Failed qbuf to hfi: %d\n",
 			__func__, rc);
 
+	mutex_unlock(&inst->registeredbufs.lock);
 	return rc;
 }
 
@@ -4855,11 +4872,11 @@ int msm_comm_qbufs_batch(struct msm_vidc_inst *inst,
 		}
 		num_buffers_queued++;
 loop_end:
-		/* Queue pending buffers till batch size */
-		if (num_buffers_queued == inst->batch.size) {
-			s_vpr_l(inst->sid, "Queue buffers till batch size\n");
-			break;
-		}
+        /* Queue pending buffers till batch size */
+        if (num_buffers_queued == inst->batch.size) {
+            s_vpr_l(inst->sid, "Queue buffers till batch size\n");
+            break;
+        }
 	}
 	mutex_unlock(&inst->registeredbufs.lock);
 
@@ -5916,7 +5933,7 @@ int msm_comm_check_memory_supported(struct msm_vidc_inst *vidc_inst)
 			"%s: video mem overshoot - reached %llu MB, max_limit %llu MB\n",
 			__func__, total_mem_size >> 20, memory_limit_mbytes);
 		msm_comm_print_insts_info(core);
-		return -ENOMEM;
+		return -EBUSY;
 	}
 
 	if (!is_secure_session(vidc_inst)) {
@@ -5931,7 +5948,7 @@ int msm_comm_check_memory_supported(struct msm_vidc_inst *vidc_inst)
 				"%s: insufficient device addr space, required %llu, available %llu\n",
 				__func__, non_sec_mem_size, non_sec_cb_size);
 			msm_comm_print_insts_info(core);
-			return -ENOMEM;
+			return -EINVAL;
 		}
 	}
 
@@ -5963,7 +5980,6 @@ static int msm_vidc_check_mbps_supported(struct msm_vidc_inst *inst)
 				"H/W is overloaded. needed: %d max: %d\n",
 				video_load, max_video_load);
 			msm_vidc_print_running_insts(inst->core);
-			inst->supported = false;
 			return -EBUSY;
 		}
 
@@ -5973,7 +5989,6 @@ static int msm_vidc_check_mbps_supported(struct msm_vidc_inst *inst)
 				video_load, image_load,
 				max_video_load, max_image_load);
 			msm_vidc_print_running_insts(inst->core);
-			inst->supported = false;
 			return -EBUSY;
 		}
 	}

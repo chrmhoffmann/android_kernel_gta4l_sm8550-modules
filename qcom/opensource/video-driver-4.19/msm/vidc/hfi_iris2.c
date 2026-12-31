@@ -2,7 +2,6 @@
 /*
  * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
  */
-#include <linux/kernel.h>
 
 #include "msm_vidc_debug.h"
 #include "hfi_common.h"
@@ -168,9 +167,9 @@ void __setup_ucregion_memory_map_iris2(struct venus_hfi_device *device, u32 sid)
 				(u32)device->qdss.align_device_addr, sid);
 	/* update queues vaddr for debug purpose */
 	__write_register(device, CPU_CS_VCICMDARG0_IRIS2,
-		(u32)((uintptr_t)device->iface_q_table.align_virtual_addr & UINT_MAX), sid);
+		(u32)(uintptr_t)device->iface_q_table.align_virtual_addr, sid);
 	__write_register(device, CPU_CS_VCICMDARG1_IRIS2,
-		(u32)((uintptr_t)device->iface_q_table.align_virtual_addr >> 32),
+		(u32)((u64)device->iface_q_table.align_virtual_addr >> 32),
 		sid);
 }
 
@@ -398,7 +397,9 @@ int __boot_firmware_iris2(struct venus_hfi_device *device, u32 sid)
 	if (device->res->cvp_internal)
 		ctrl_init_val |= BIT(1);
 
+	pr_info("msm_vidc: boot_firmware_iris2: writing CTRL_INIT=%#x\n", ctrl_init_val);
 	__write_register(device, CTRL_INIT_IRIS2, ctrl_init_val, sid);
+	pr_info("msm_vidc: boot_firmware_iris2: CTRL_INIT written, polling CTRL_STATUS\n");
 	while (!ctrl_status && count < max_tries) {
 		ctrl_status = __read_register(device, CTRL_STATUS_IRIS2, sid);
 		if ((ctrl_status & CTRL_ERROR_STATUS__M_IRIS2) == 0x4) {
@@ -415,6 +416,7 @@ int __boot_firmware_iris2(struct venus_hfi_device *device, u32 sid)
 		rc = -ETIME;
 	}
 
+	pr_info("msm_vidc: boot_firmware_iris2: ctrl_status=%#x count=%u rc=%d\n", ctrl_status, count, rc);
 	/* Enable interrupt before sending commands to venus */
 	__write_register(device, CPU_CS_H2XSOFTINTEN_IRIS2, 0x1, sid);
 	__write_register(device, CPU_CS_X2RPMh_IRIS2, 0x0, sid);
