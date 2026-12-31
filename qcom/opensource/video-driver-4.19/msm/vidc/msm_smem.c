@@ -428,6 +428,8 @@ static int alloc_dma_mem(size_t size, u32 align, u32 flags,
 		if (flags & SMEM_SECURE) {
 			if (ion_flags & ION_FLAG_CP_NON_PIXEL)
 				heap_name = "qcom,secure-non-pixel";
+			else if (ion_flags & ION_FLAG_CP_BITSTREAM)
+				heap_name = "qcom,secure-bitstream";
 			else
 				heap_name = "qcom,secure-pixel";
 			heap = dma_heap_find(heap_name);
