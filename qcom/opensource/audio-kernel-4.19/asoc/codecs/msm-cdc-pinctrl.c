@@ -226,13 +226,23 @@ static int msm_cdc_pinctrl_probe(struct platform_device *pdev)
 	u32 i = 0, temp = 0;
 	int count = 0;
 
+	dev_info(&pdev->dev, "sm8250_audio: probe_entry(%pOFn)\n",
+		 pdev->dev.of_node);
+
 	gpio_data = devm_kzalloc(&pdev->dev,
 				 sizeof(struct msm_cdc_pinctrl_info),
 				 GFP_KERNEL);
-	if (!gpio_data)
+	if (!gpio_data) {
+		dev_info(&pdev->dev, "sm8250_audio: probe_exit_rc=%d\n", -ENOMEM);
 		return -ENOMEM;
+	}
+	dev_info(&pdev->dev, "sm8250_audio: after_alloc\n");
 
+	dev_info(&pdev->dev, "sm8250_audio: before_pinctrl_get\n");
 	gpio_data->pinctrl = devm_pinctrl_get(&pdev->dev);
+	dev_info(&pdev->dev, "sm8250_audio: after_pinctrl_get(value)=%ld\n",
+		 IS_ERR_OR_NULL(gpio_data->pinctrl) ?
+		 PTR_ERR(gpio_data->pinctrl) : 0L);
 	if (IS_ERR_OR_NULL(gpio_data->pinctrl)) {
 		dev_err(&pdev->dev, "%s: Cannot get cdc gpio pinctrl:%ld\n",
 			__func__, PTR_ERR(gpio_data->pinctrl));
@@ -242,6 +252,9 @@ static int msm_cdc_pinctrl_probe(struct platform_device *pdev)
 
 	gpio_data->pinctrl_active = pinctrl_lookup_state(
 					gpio_data->pinctrl, "aud_active");
+	dev_info(&pdev->dev, "sm8250_audio: after_lookup_active(value)=%ld\n",
+		 IS_ERR_OR_NULL(gpio_data->pinctrl_active) ?
+		 PTR_ERR(gpio_data->pinctrl_active) : 0L);
 	if (IS_ERR_OR_NULL(gpio_data->pinctrl_active)) {
 		dev_err(&pdev->dev, "%s: Cannot get aud_active pinctrl state:%ld\n",
 			__func__, PTR_ERR(gpio_data->pinctrl_active));
@@ -251,6 +264,9 @@ static int msm_cdc_pinctrl_probe(struct platform_device *pdev)
 
 	gpio_data->pinctrl_sleep = pinctrl_lookup_state(
 					gpio_data->pinctrl, "aud_sleep");
+	dev_info(&pdev->dev, "sm8250_audio: after_lookup_sleep(value)=%ld\n",
+		 IS_ERR_OR_NULL(gpio_data->pinctrl_sleep) ?
+		 PTR_ERR(gpio_data->pinctrl_sleep) : 0L);
 	if (IS_ERR_OR_NULL(gpio_data->pinctrl_sleep)) {
 		dev_err(&pdev->dev, "%s: Cannot get aud_sleep pinctrl state:%ld\n",
 			__func__, PTR_ERR(gpio_data->pinctrl_sleep));
@@ -260,12 +276,16 @@ static int msm_cdc_pinctrl_probe(struct platform_device *pdev)
 
 	gpio_data->pinctrl_alt_active = pinctrl_lookup_state(
 					gpio_data->pinctrl, "aud_alt_active");
+	dev_info(&pdev->dev, "sm8250_audio: after_lookup_alt_active(value)=%ld\n",
+		 IS_ERR_OR_NULL(gpio_data->pinctrl_alt_active) ?
+		 PTR_ERR(gpio_data->pinctrl_alt_active) : 0L);
 	if (IS_ERR_OR_NULL(gpio_data->pinctrl_alt_active)) {
 		dev_dbg(&pdev->dev, "%s: Cannot get aud_alt_active pinctrl state:%ld\n",
 			__func__, PTR_ERR(gpio_data->pinctrl_alt_active));
 	}
 
 	/* skip setting to sleep state for LPI_TLMM GPIOs */
+	dev_info(&pdev->dev, "sm8250_audio: before_select_sleep\n");
 	if (!of_property_read_bool(pdev->dev.of_node, "qcom,lpi-gpios")) {
 		/* Set pinctrl state to aud_sleep by default */
 		ret = pinctrl_select_state(gpio_data->pinctrl,
@@ -274,6 +294,7 @@ static int msm_cdc_pinctrl_probe(struct platform_device *pdev)
 			dev_err(&pdev->dev, "%s: set cdc gpio sleep state fail: %d\n",
 				__func__, ret);
 	}
+	dev_info(&pdev->dev, "sm8250_audio: after_select_sleep rc=%d\n", ret);
 
 
 	count = of_property_count_u32_elems(pdev->dev.of_node, "qcom,chip-wakeup-reg");
@@ -311,6 +332,7 @@ static int msm_cdc_pinctrl_probe(struct platform_device *pdev)
 	}
 
 cdc_tlmm_gpio:
+	dev_info(&pdev->dev, "sm8250_audio: after_chip_wakeup_block\n");
 	count = of_property_count_u32_elems(pdev->dev.of_node, "qcom,tlmm-gpio");
 	if (count <= 0)
 		goto cdc_rst;
@@ -323,6 +345,7 @@ cdc_tlmm_gpio:
 	}
 
 cdc_rst:
+	dev_info(&pdev->dev, "sm8250_audio: after_tlmm_block\n");
 	gpio_data->gpio = of_get_named_gpio(pdev->dev.of_node,
 					    "qcom,cdc-rst-n-gpio", 0);
 	if (gpio_is_valid(gpio_data->gpio)) {
@@ -333,14 +356,17 @@ cdc_rst:
 			goto err_lookup_state;
 		}
 	}
+	dev_info(&pdev->dev, "sm8250_audio: after_rst_block\n");
 
 	dev_set_drvdata(&pdev->dev, gpio_data);
+	dev_info(&pdev->dev, "sm8250_audio: probe_exit_rc=%d\n", 0);
 	return 0;
 
 err_lookup_state:
 	devm_pinctrl_put(gpio_data->pinctrl);
 err_pctrl_get:
 	devm_kfree(&pdev->dev, gpio_data);
+	dev_info(&pdev->dev, "sm8250_audio: probe_exit_rc=%d\n", ret);
 	return ret;
 }
 

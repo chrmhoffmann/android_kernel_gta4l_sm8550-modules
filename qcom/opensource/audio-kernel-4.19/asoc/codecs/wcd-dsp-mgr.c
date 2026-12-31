@@ -10,7 +10,8 @@
 #include <linux/debugfs.h>
 #include <linux/component.h>
 #include <linux/dma-mapping.h>
-#include <soc/qcom/ramdump.h>
+#include <linux/dma-map-ops.h>
+#include <soc/qcom/qcom_ramdump.h>
 #include <sound/wcd-dsp-mgr.h>
 #include "wcd-dsp-utils.h"
 
@@ -119,10 +120,6 @@ struct wdsp_cmpnt {
 };
 
 struct wdsp_ramdump_data {
-
-	/* Ramdump device */
-	void *rd_dev;
-
 	/* DMA address of the dump */
 	dma_addr_t rd_addr;
 
@@ -632,7 +629,8 @@ static void wdsp_collect_ramdumps(struct wdsp_mgr_priv *wdsp)
 {
 	struct wdsp_img_section img_section;
 	struct wdsp_err_signal_arg *data = &wdsp->dump_data.err_data;
-	struct ramdump_segment rd_seg;
+	struct qcom_dump_segment rd_seg;
+	LIST_HEAD(rd_segs);
 	int ret = 0;
 
 	if (wdsp->ssr_type != WDSP_SSR_TYPE_WDSP_DOWN ||
@@ -650,8 +648,8 @@ static void wdsp_collect_ramdumps(struct wdsp_mgr_priv *wdsp)
 		goto done;
 	}
 
-	if (!wdsp->dump_data.rd_dev) {
-		WDSP_ERR(wdsp, "Ramdump device is not setup");
+	if (!wdsp->mdev) {
+		WDSP_ERR(wdsp, "Manager device is not setup");
 		goto done;
 	}
 
@@ -685,11 +683,12 @@ static void wdsp_collect_ramdumps(struct wdsp_mgr_priv *wdsp)
 	 */
 	BUG_ON(wdsp->panic_on_error);
 
-	rd_seg.address = (unsigned long) wdsp->dump_data.rd_v_addr;
+	rd_seg.da = wdsp->dump_data.rd_addr;
 	rd_seg.size = img_section.size;
-	rd_seg.v_address = wdsp->dump_data.rd_v_addr;
+	rd_seg.va = wdsp->dump_data.rd_v_addr;
+	list_add(&rd_seg.node, &rd_segs);
 
-	ret = do_ramdump(wdsp->dump_data.rd_dev, &rd_seg, 1);
+	ret = qcom_dump(&rd_segs, wdsp->mdev);
 	if (ret < 0)
 		WDSP_ERR(wdsp, "do_ramdump failed with error %d", ret);
 
@@ -1073,11 +1072,6 @@ static int wdsp_mgr_bind(struct device *dev)
 
 	wdsp->ops = &wdsp_ops;
 
-	/* Setup ramdump device */
-	wdsp->dump_data.rd_dev = create_ramdump_device("wdsp", dev);
-	if (!wdsp->dump_data.rd_dev)
-		dev_info(dev, "%s: create_ramdump_device failed\n", __func__);
-
 	ret = component_bind_all(dev, wdsp->ops);
 	if (ret < 0) {
 		WDSP_ERR(wdsp, "component_bind_all failed %d\n", ret);
@@ -1116,11 +1110,6 @@ static void wdsp_mgr_unbind(struct device *dev)
 	component_unbind_all(dev, wdsp->ops);
 
 	wdsp_mgr_debugfs_remove(wdsp);
-
-	if (wdsp->dump_data.rd_dev) {
-		destroy_ramdump_device(wdsp->dump_data.rd_dev);
-		wdsp->dump_data.rd_dev = NULL;
-	}
 
 	/* Clear all status bits */
 	wdsp->status = 0x00;
@@ -1257,7 +1246,7 @@ static int wdsp_mgr_probe(struct platform_device *pdev)
 	wdsp->ready_status = WDSP_SSR_STATUS_READY;
 	INIT_WORK(&wdsp->ssr_work, wdsp_ssr_work_fn);
 	init_completion(&wdsp->ready_compl);
-	arch_setup_dma_ops(wdsp->mdev, 0, 0, NULL, 0);
+	/* 5.15: arch_setup_dma_ops() is core-private; OF-probed devices already have DMA ops. */
 	dev_set_drvdata(mdev, wdsp);
 
 	ret = component_master_add_with_match(mdev, &wdsp_master_ops,

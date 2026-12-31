@@ -4,8 +4,11 @@
  */
 
 #include <linux/module.h>
-#include <sound/wcd-dsp-mgr.h>
 #include "audio-ext-clk-up.h"
+
+/* The legacy manager header is not present in the 5.15 kernel tree. */
+extern int wcd_dsp_mgr_init(void);
+extern void wcd_dsp_mgr_exit(void);
 
 static int __init wcd9xxx_soc_init(void)
 {

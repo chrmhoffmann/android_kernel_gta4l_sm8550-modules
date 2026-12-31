@@ -4,6 +4,7 @@
  *
  */
 #include <linux/kernel.h>
+#include <linux/compat.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
 #include <linux/ioctl.h>
@@ -12,6 +13,15 @@
 #include <sound/msmcal-hwdep.h>
 #include <sound/soc.h>
 #include <asoc/wcdcal-hwdep.h>
+
+/*
+ * 5.15 has no SNDRV_HWDEP_IFACE_AUDIO_CODEC. The 4.19 Qualcomm UAPI
+ * appended it right after SNDRV_HWDEP_IFACE_LAST (FW_FIREFACE); keep the
+ * same numeric ABI for the Codec hwdep node.
+ */
+#ifndef SNDRV_HWDEP_IFACE_AUDIO_CODEC
+#define SNDRV_HWDEP_IFACE_AUDIO_CODEC	(SNDRV_HWDEP_IFACE_LAST + 2)
+#endif
 
 const int cal_size_info[WCD9XXX_MAX_CAL] = {
 	[WCD9XXX_ANC_CAL] = 16384,

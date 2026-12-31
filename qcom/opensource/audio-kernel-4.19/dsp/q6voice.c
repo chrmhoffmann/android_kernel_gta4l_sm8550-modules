@@ -152,6 +152,7 @@ static int voice_pack_and_set_cvs_ui_property(struct voice_data *v,
 					      struct param_hdr_v3 param_hdr,
 					      u8 *param_data);
 
+
 static void voice_itr_init(struct voice_session_itr *itr,
 			   u32 session_id)
 {
@@ -7963,8 +7964,8 @@ static int32_t qdsp_cvs_callback(struct apr_client_data *data, void *priv)
 		cvs_voc_pkt = v->shmem_info.sh_buf.buf[1].data;
 
 		if (__builtin_add_overflow(cvs_voc_pkt[2], 3 * sizeof(uint32_t), &tot_buf_sz)) {
-			 pr_err("%s: integer overflow detected\n", __func__);
-			 return -EINVAL;
+			pr_err("%s: integer overflow detected\n", __func__);
+			return -EINVAL;
 		}
 
 		if (cvs_voc_pkt != NULL &&  common.mvs_info.ul_cb != NULL) {
@@ -9870,6 +9871,7 @@ int voc_get_source_tracking(struct source_tracking_param *sourceTrackingData)
 	return ret;
 }
 EXPORT_SYMBOL(voc_get_source_tracking);
+
 
 static int voice_set_cvp_param(struct voice_data *v,
 			       struct vss_icommon_mem_mapping_hdr *mem_hdr,

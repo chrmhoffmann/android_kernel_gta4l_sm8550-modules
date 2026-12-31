@@ -449,12 +449,12 @@ static bool is_amic_enabled(struct snd_soc_component *component, int decimator)
 
 	adc_mux_reg = BOLERO_CDC_TX_INP_MUX_ADC_MUX0_CFG1 +
 			TX_MACRO_ADC_MUX_CFG_OFFSET * decimator;
-	if (snd_soc_component_read32(component, adc_mux_reg) & SWR_MIC) {
+	if (snd_soc_component_read(component, adc_mux_reg) & SWR_MIC) {
 		if (tx_priv->version == BOLERO_VERSION_2_1)
 			return true;
 		adc_reg = BOLERO_CDC_TX_INP_MUX_ADC_MUX0_CFG0 +
 			TX_MACRO_ADC_MUX_CFG_OFFSET * decimator;
-		adc_n = snd_soc_component_read32(component, adc_reg) &
+		adc_n = snd_soc_component_read(component, adc_reg) &
 				TX_MACRO_SWR_MIC_MUX_SEL_MASK;
 		if (adc_n < BOLERO_ADC_MAX)
 			return true;
@@ -490,7 +490,7 @@ static void tx_macro_tx_hpf_corner_freq_callback(struct work_struct *work)
 	if (is_amic_enabled(component, hpf_work->decimator)) {
 		adc_reg = BOLERO_CDC_TX_INP_MUX_ADC_MUX0_CFG0 +
 			TX_MACRO_ADC_MUX_CFG_OFFSET * hpf_work->decimator;
-		adc_n = snd_soc_component_read32(component, adc_reg) &
+		adc_n = snd_soc_component_read(component, adc_reg) &
 				TX_MACRO_SWR_MIC_MUX_SEL_MASK;
 		/* analog mic clear TX hold */
 		bolero_clear_amic_tx_hold(component->dev, adc_n);
@@ -840,10 +840,10 @@ static int tx_macro_get_bcs_ch_sel(struct snd_kcontrol *kcontrol,
 		return -EINVAL;
 
 	if (tx_priv->version == BOLERO_VERSION_2_1)
-		value = (snd_soc_component_read32(component,
+		value = (snd_soc_component_read(component,
 			BOLERO_CDC_VA_TOP_CSR_SWR_CTRL)) & 0x0F;
 	else if (tx_priv->version == BOLERO_VERSION_2_0)
-		value = (snd_soc_component_read32(component,
+		value = (snd_soc_component_read(component,
 			BOLERO_CDC_TX_TOP_CSR_SWR_CTRL)) & 0x0F;
 
 	ucontrol->value.integer.value[0] = value;
@@ -952,17 +952,17 @@ static int tx_macro_enable_dec(struct snd_soc_dapm_widget *w,
 	tx_fs_reg = BOLERO_CDC_TX0_TX_PATH_CTL +
 				TX_MACRO_TX_PATH_OFFSET * decimator;
 
-	tx_priv->pcm_rate[decimator] = (snd_soc_component_read32(component,
+	tx_priv->pcm_rate[decimator] = (snd_soc_component_read(component,
 				     tx_fs_reg) & 0x0F);
 
 	switch (event) {
 	case SND_SOC_DAPM_PRE_PMU:
 		adc_mux_reg = BOLERO_CDC_TX_INP_MUX_ADC_MUX0_CFG1 +
 				TX_MACRO_ADC_MUX_CFG_OFFSET * decimator;
-		if (snd_soc_component_read32(component, adc_mux_reg) & SWR_MIC) {
+		if (snd_soc_component_read(component, adc_mux_reg) & SWR_MIC) {
 			adc_reg = BOLERO_CDC_TX_INP_MUX_ADC_MUX0_CFG0 +
 					TX_MACRO_ADC_MUX_CFG_OFFSET * decimator;
-			adc_n = snd_soc_component_read32(component, adc_reg) &
+			adc_n = snd_soc_component_read(component, adc_reg) &
 					TX_MACRO_SWR_MIC_MUX_SEL_MASK;
 			if (adc_n >= BOLERO_ADC_MAX) {
 				dmic_clk_reg =
@@ -992,7 +992,7 @@ static int tx_macro_enable_dec(struct snd_soc_dapm_widget *w,
 			usleep_range(1000, 1010);
 		}
 		hpf_cut_off_freq = (
-			snd_soc_component_read32(component, dec_cfg_reg) &
+			snd_soc_component_read(component, dec_cfg_reg) &
 				TX_HPF_CUT_OFF_FREQ_MASK) >> 5;
 
 		tx_priv->tx_hpf_work[decimator].hpf_cut_off_freq =
@@ -1032,7 +1032,7 @@ static int tx_macro_enable_dec(struct snd_soc_dapm_widget *w,
 		}
 		/* apply gain after decimator is enabled */
 		snd_soc_component_write(component, tx_gain_ctl_reg,
-			      snd_soc_component_read32(component,
+			      snd_soc_component_read(component,
 					tx_gain_ctl_reg));
 		if (tx_priv->bcs_enable) {
 			snd_soc_component_update_bits(component, dec_cfg_reg,
@@ -1511,7 +1511,7 @@ static const struct snd_soc_dapm_widget tx_macro_dapm_widgets_common[] = {
 	TX_MACRO_DAPM_MUX("TX SMIC MUX2", 0, tx_smic2_v2),
 	TX_MACRO_DAPM_MUX("TX SMIC MUX3", 0, tx_smic3_v2),
 
-	SND_SOC_DAPM_MICBIAS_E("TX MIC BIAS1", SND_SOC_NOPM, 0, 0,
+	SND_SOC_DAPM_SUPPLY("TX MIC BIAS1", SND_SOC_NOPM, 0, 0,
 			       tx_macro_enable_micbias,
 			       SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
 	SND_SOC_DAPM_ADC_E("TX DMIC0", NULL, SND_SOC_NOPM, 0, 0,
@@ -1695,7 +1695,7 @@ static const struct snd_soc_dapm_widget tx_macro_dapm_widgets[] = {
 	TX_MACRO_DAPM_MUX("TX SMIC MUX6", 0, tx_smic6),
 	TX_MACRO_DAPM_MUX("TX SMIC MUX7", 0, tx_smic7),
 
-	SND_SOC_DAPM_MICBIAS_E("TX MIC BIAS1", SND_SOC_NOPM, 0, 0,
+	SND_SOC_DAPM_SUPPLY("TX MIC BIAS1", SND_SOC_NOPM, 0, 0,
 			       tx_macro_enable_micbias,
 			       SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
 	SND_SOC_DAPM_ADC_E("TX DMIC0", NULL, SND_SOC_NOPM, 0, 0,
@@ -2677,14 +2677,19 @@ static int tx_macro_core_vote(void *handle, bool enable)
 	}
 
 	if (enable) {
-		pm_runtime_get_sync(tx_priv->dev);
-		if (bolero_check_core_votes(tx_priv->dev))
+		rc = pm_runtime_get_sync(tx_priv->dev);
+		if (rc < 0) {
+			pm_runtime_put_noidle(tx_priv->dev);
+		} else if (bolero_check_core_votes(tx_priv->dev)) {
 			rc = 0;
-		else
+		} else {
+			pm_runtime_mark_last_busy(tx_priv->dev);
+			pm_runtime_put_autosuspend(tx_priv->dev);
 			rc = -ENOTSYNC;
+		}
 	} else {
-		pm_runtime_put_autosuspend(tx_priv->dev);
 		pm_runtime_mark_last_busy(tx_priv->dev);
+		pm_runtime_put_autosuspend(tx_priv->dev);
 	}
 	return rc;
 }
@@ -3017,6 +3022,24 @@ static int tx_macro_deinit(struct snd_soc_component *component)
 	return 0;
 }
 
+struct sm8250_tx_child_stall_ctx {
+	struct delayed_work dwork;
+	struct device *dev;
+	const char *child;
+};
+
+static void sm8250_tx_child_stall_fn(struct work_struct *work)
+{
+	struct sm8250_tx_child_stall_ctx *ctx =
+		container_of(to_delayed_work(work),
+			     struct sm8250_tx_child_stall_ctx, dwork);
+
+	dev_err(ctx->dev,
+		"sm8250_audio: phase_child_work_stall id=tx name=%s timeout_ms=8000\n",
+		ctx->child);
+	msleep(50);
+}
+
 static void tx_macro_add_child_devices(struct work_struct *work)
 {
 	struct tx_macro_priv *tx_priv = NULL;
@@ -3028,6 +3051,7 @@ static void tx_macro_add_child_devices(struct work_struct *work)
 	struct tx_macro_swr_ctrl_platform_data *platdata = NULL;
 	char plat_dev_name[TX_MACRO_SWR_STRING_LEN] = "";
 	bool tx_swr_master_node = false;
+	struct sm8250_tx_child_stall_ctx stall_ctx;
 
 	tx_priv = container_of(work, struct tx_macro_priv,
 			     tx_macro_add_child_devices_work);
@@ -3048,6 +3072,8 @@ static void tx_macro_add_child_devices(struct work_struct *work)
 		return;
 	}
 
+	dev_info(tx_priv->dev, "sm8250_audio: phase_child_work_entry id=tx\n");
+	msleep(50);
 	platdata = &tx_priv->swr_plat_data;
 	tx_priv->child_count = 0;
 
@@ -3085,7 +3111,23 @@ static void tx_macro_add_child_devices(struct work_struct *work)
 			}
 		}
 
+		dev_info(tx_priv->dev,
+			 "sm8250_audio: phase_child_create name=%s id=tx\n",
+			 plat_dev_name);
+		msleep(50);
+		INIT_DELAYED_WORK_ONSTACK(&stall_ctx.dwork,
+					  sm8250_tx_child_stall_fn);
+		stall_ctx.dev = tx_priv->dev;
+		stall_ctx.child = plat_dev_name;
+		schedule_delayed_work(&stall_ctx.dwork,
+				      msecs_to_jiffies(8000));
 		ret = platform_device_add(pdev);
+		cancel_delayed_work_sync(&stall_ctx.dwork);
+		destroy_delayed_work_on_stack(&stall_ctx.dwork);
+		dev_info(tx_priv->dev,
+			 "sm8250_audio: phase_child_created name=%s id=tx rc=%d\n",
+			 plat_dev_name, ret);
+		msleep(50);
 		if (ret) {
 			dev_err(&pdev->dev,
 				"%s: Cannot add platform device\n",
@@ -3113,14 +3155,24 @@ static void tx_macro_add_child_devices(struct work_struct *work)
 		if (tx_priv->child_count < TX_MACRO_CHILD_DEVICES_MAX)
 			tx_priv->pdev_child_devices[
 					tx_priv->child_count++] = pdev;
-		else
+		else {
+			ret = -EOVERFLOW;
 			goto err;
+		}
 	}
+	dev_info(tx_priv->dev,
+		 "sm8250_audio: phase_child_work_return id=tx rc=0 children=%u\n",
+		 tx_priv->child_count);
+	msleep(50);
 	return;
 fail_pdev_add:
 	for (count = 0; count < tx_priv->child_count; count++)
 		platform_device_put(tx_priv->pdev_child_devices[count]);
 err:
+	dev_info(tx_priv->dev,
+		 "sm8250_audio: phase_child_work_return id=tx rc=%d children=%u\n",
+		 ret, tx_priv->child_count);
+	msleep(50);
 	return;
 }
 

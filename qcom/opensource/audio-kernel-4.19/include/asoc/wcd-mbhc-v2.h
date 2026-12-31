@@ -165,6 +165,7 @@ enum {
 };
 
 struct wcd_mbhc;
+struct iio_channel;
 enum wcd_mbhc_register_function {
 	WCD_MBHC_L_DET_EN,
 	WCD_MBHC_GND_DET_EN,
@@ -592,6 +593,7 @@ struct wcd_mbhc {
 	struct snd_soc_jack button_jack;
 	struct mutex codec_resource_lock;
 
+
 	/* Holds codec specific interrupt mapping */
 	const struct wcd_mbhc_intr *intr_ids;
 
@@ -616,6 +618,8 @@ struct wcd_mbhc {
 	bool force_linein;
 	struct device_node *fsa_np;
 	struct notifier_block fsa_nb;
+
+
 };
 
 void wcd_mbhc_find_plug_and_report(struct wcd_mbhc *mbhc,

@@ -1265,8 +1265,6 @@ static int msm_routing_get_adm_topology(int fedai_id, int session_type,
 	pr_debug("%s: fedai_id %d, session_type %d, be_id %d\n",
 	       __func__, fedai_id, session_type, be_id);
 
-	if (cal_data == NULL)
-		goto done;
 
 	app_type = fe_dai_app_type_cfg[fedai_id][session_type][be_id].app_type;
 	acdb_dev_id =
@@ -1288,7 +1286,6 @@ static int msm_routing_get_adm_topology(int fedai_id, int session_type,
 		if (topology < 0)
 			topology = NULL_COPP_TOPOLOGY;
 	}
-done:
 	pr_debug("%s: Using topology %d\n", __func__, topology);
 	return topology;
 }
@@ -1675,7 +1672,7 @@ static int msm_pcm_routing_channel_mixer_v2(int fe_id, bool perf_mode,
 	be_id = channel_mixer_v2[fe_id][sess_type].port_idx - 1;
 	if (be_id < 0 || be_id >= MSM_BACKEND_DAI_MAX) {
 		pr_err("%s: Received out of bounds be_id %d\n",
-				__func__, be_id);
+			__func__, be_id);
 		return -EINVAL;
 	}
 	channel_mixer_v2[fe_id][sess_type].input_channels[0] =
@@ -10134,6 +10131,8 @@ static const struct snd_kcontrol_new sen_auxpcm_rx_mixer_controls[] = {
 #endif
 
 #ifndef CONFIG_TDM_DISABLE
+
+
 static const struct snd_kcontrol_new pri_tdm_rx_0_mixer_controls[] = {
 	SOC_DOUBLE_EXT("MultiMedia1", SND_SOC_NOPM,
 	MSM_BACKEND_DAI_PRI_TDM_RX_0,
@@ -16292,7 +16291,16 @@ static const struct snd_kcontrol_new quin_tdm_rx_7_port_mixer_controls[] = {
 		msm_routing_get_port_mixer,
 		msm_routing_put_port_mixer),
 };
-#endif
+
+#if defined(OPLUS_ARCH_EXTENDS) && defined(OPLUS_FEATURE_AUDIO_FTM)
+/*Add for Switch Definitions pri tdm_0 loopback test*/
+static const struct snd_kcontrol_new pri_tdm_rx_0_switch_mixer_controls =
+	SOC_SINGLE_EXT("Switch", SND_SOC_NOPM,
+	0, 1, 0, msm_routing_get_pri_tdm_switch_mixer,
+	msm_routing_put_pri_tdm_switch_mixer);
+#endif /*OPLUS_ARCH_EXTENDS*/
+
+#endif /*CONFIG_TDM_DISABLE*/
 
 static const struct snd_kcontrol_new mmul1_mixer_controls[] = {
 #ifndef CONFIG_MI2S_DISABLE
@@ -21876,7 +21884,6 @@ static const struct snd_kcontrol_new rx_cdc_dma_rx_0_port_mixer_controls[] = {
 	MSM_BACKEND_DAI_RX_CDC_DMA_RX_0,
 	MSM_BACKEND_DAI_TERTIARY_MI2S_TX, 1, 0, msm_routing_get_port_mixer,
 	msm_routing_put_port_mixer),
-
 };
 
 static const struct snd_kcontrol_new rx_cdc_dma_rx_1_port_mixer_controls[] = {
@@ -23159,12 +23166,13 @@ static int msm_routing_put_app_type_gain_control(struct snd_kcontrol *kcontrol,
 	return ret ? -EINVAL : 0;
 }
 
+
 static const struct snd_kcontrol_new app_type_cfg_controls[] = {
 	SOC_SINGLE_MULTI_EXT("App Type Config", SND_SOC_NOPM, 0,
 	0x7FFFFFFF, 0, 128, msm_routing_get_app_type_cfg_control,
 	msm_routing_put_app_type_cfg_control),
 	SOC_SINGLE_MULTI_EXT("App Type Gain", SND_SOC_NOPM, 0,
-	0x2000, 0, 4, NULL, msm_routing_put_app_type_gain_control)
+	0x2000, 0, 4, NULL, msm_routing_put_app_type_gain_control),
 };
 
 static int msm_routing_put_module_cfg_control(struct snd_kcontrol *kcontrol,
@@ -25755,6 +25763,14 @@ static const struct snd_soc_dapm_widget msm_qdsp6_widgets_tdm[] = {
 	/* incall */
 	/* In- call recording */
 	/* Switch Definitions */
+	#if defined(OPLUS_ARCH_EXTENDS) && defined(OPLUS_FEATURE_AUDIO_FTM)
+	/*Add for Switch Definitions pri tdm_0 loopback*/
+	SND_SOC_DAPM_SWITCH("PRI_TDM_RX_DL_HL", SND_SOC_NOPM, 0, 0,
+				&pri_tdm_rx_0_switch_mixer_controls),
+	SND_SOC_DAPM_MUX("PRI_TDM_RX_VI_FB_MUX", SND_SOC_NOPM, 0, 0,
+			&pri_tdm_rx_vi_fb_mux),
+	#endif/*OPLUS_ARCH_EXTENDS*/
+
 	/* Mixer definitions */
 	SND_SOC_DAPM_MIXER("PRI_TDM_RX_0 Audio Mixer", SND_SOC_NOPM, 0, 0,
 				pri_tdm_rx_0_mixer_controls,
@@ -25969,6 +25985,7 @@ static const struct snd_soc_dapm_widget msm_qdsp6_widgets_tdm[] = {
 
 };
 #endif
+
 
 static const struct snd_soc_dapm_route intercon[] = {
 
@@ -26710,6 +26727,7 @@ static const struct snd_soc_dapm_route intercon[] = {
 	{"MultiMedia6 Mixer", "USB_AUDIO_TX", "USB_AUDIO_TX"},
 	{"MultiMedia8 Mixer", "USB_AUDIO_TX", "USB_AUDIO_TX"},
 	{"MultiMedia10 Mixer", "USB_AUDIO_TX", "USB_AUDIO_TX"},
+
 
 	{"MultiMedia16 Mixer", "USB_AUDIO_TX", "USB_AUDIO_TX"},
 #ifndef CONFIG_CDC_DMA_DISABLE
@@ -29708,6 +29726,7 @@ static const struct snd_soc_dapm_route intercon_tdm[] = {
 	{"AUDIO_REF_EC_UL1 MUX", "PRI_TDM_RX_0", "PRI_TDM_RX_0"},
 	{"AUDIO_REF_EC_UL1 MUX", "PRI_TDM_TX_0", "PRI_TDM_TX_0"},
 
+
 	{"AUDIO_REF_EC_UL10 MUX", "QUAT_TDM_TX_1", "QUAT_TDM_TX_1"},
 	{"AUDIO_REF_EC_UL10 MUX", "QUAT_TDM_RX_0", "QUAT_TDM_RX_0"},
 	{"AUDIO_REF_EC_UL10 MUX", "QUAT_TDM_RX_1", "QUAT_TDM_RX_1"},
@@ -31412,11 +31431,25 @@ static const struct snd_kcontrol_new
 		},
 };
 
-static const struct snd_pcm_ops msm_routing_pcm_ops = {
-	.hw_params	= msm_pcm_routing_hw_params,
-	.close          = msm_pcm_routing_close,
-	.prepare        = msm_pcm_routing_prepare,
-};
+static int msm_pcm_routing_component_hw_params(struct snd_soc_component *component,
+					       struct snd_pcm_substream *substream,
+					       struct snd_pcm_hw_params *params)
+{
+	return msm_pcm_routing_hw_params(substream, params);
+}
+
+static int msm_pcm_routing_component_close(struct snd_soc_component *component,
+					   struct snd_pcm_substream *substream)
+{
+	return msm_pcm_routing_close(substream);
+}
+
+static int msm_pcm_routing_component_prepare(struct snd_soc_component *component,
+					     struct snd_pcm_substream *substream)
+{
+	return msm_pcm_routing_prepare(substream);
+}
+
 
 #ifdef CONFIG_DOA_PARAMS_ENABLED
 void msm_routing_add_doa_control(struct snd_soc_component *component)
@@ -31608,22 +31641,26 @@ static int msm_routing_probe(struct snd_soc_component *component)
 	return 0;
 }
 
-int msm_routing_pcm_new(struct snd_soc_pcm_runtime *runtime)
+static int msm_routing_pcm_construct(struct snd_soc_component *component,
+				     struct snd_soc_pcm_runtime *runtime)
 {
 	return msm_pcm_routing_hwdep_new(runtime, msm_bedais);
 }
 
-void msm_routing_pcm_free(struct snd_pcm *pcm)
+static void msm_routing_pcm_destruct(struct snd_soc_component *component,
+				     struct snd_pcm *pcm)
 {
 	msm_pcm_routing_hwdep_free(pcm);
 }
 
 static struct snd_soc_component_driver msm_soc_routing_component = {
 	.name		= DRV_NAME,
-	.ops		= &msm_routing_pcm_ops,
+	.hw_params	= msm_pcm_routing_component_hw_params,
+	.close		= msm_pcm_routing_component_close,
+	.prepare	= msm_pcm_routing_component_prepare,
 	.probe		= msm_routing_probe,
-	.pcm_new	= msm_routing_pcm_new,
-	.pcm_free	= msm_routing_pcm_free,
+	.pcm_construct	= msm_routing_pcm_construct,
+	.pcm_destruct	= msm_routing_pcm_destruct,
 };
 
 static int msm_routing_pcm_probe(struct platform_device *pdev)

@@ -6,10 +6,22 @@
 #include <linux/module.h>
 #include <linux/slab.h>
 #include <soc/qcom/subsystem_notif.h>
-#include <soc/qcom/service-notifier.h>
 #include <dsp/audio_notifier.h>
 #include "audio_ssr.h"
 #include "audio_pdr.h"
+
+/*
+ * 5.15 port: soc/qcom/service-notifier.h does not exist. Only the
+ * on-wire PDR state values are needed here; they are unchanged on 5.15
+ * (see linux/soc/qcom/pdr.h) and are retained so opcode conversion is
+ * preserved.
+ */
+enum audio_notifier_servreg_state {
+	SERVREG_NOTIF_SERVICE_STATE_DOWN_V01 = 0x0FFFFFFF,
+	SERVREG_NOTIF_SERVICE_STATE_UP_V01 = 0x1FFFFFFF,
+	SERVREG_NOTIF_SERVICE_STATE_EARLY_DOWN_V01 = 0x2FFFFFFF,
+	SERVREG_NOTIF_SERVICE_STATE_UNINIT_V01 = 0x7FFFFFFF,
+};
 
 /* Audio states internal to notifier. Client */
 /* used states defined in audio_notifier.h */

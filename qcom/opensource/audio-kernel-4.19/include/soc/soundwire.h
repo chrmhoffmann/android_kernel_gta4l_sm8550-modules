@@ -11,6 +11,18 @@
 #include <linux/mod_devicetable.h>
 #include <linux/irqdomain.h>
 
+/* Downstream 4.19 SoundWire bus ABI restored for 5.15 consumers. */
+#ifndef SOUNDWIRE_NAME_SIZE
+#define SOUNDWIRE_NAME_SIZE 32
+#endif
+#ifndef __AUDIO_P2_SWR_DEVICE_ID_DEFINED
+#define __AUDIO_P2_SWR_DEVICE_ID_DEFINED
+struct swr_device_id {
+	char name[SOUNDWIRE_NAME_SIZE];
+	kernel_ulong_t driver_data;
+};
+#endif
+
 #define SWR_CLK_RATE_0P6MHZ       600000
 #define SWR_CLK_RATE_1P2MHZ      1200000
 #define SWR_CLK_RATE_2P4MHZ      2400000

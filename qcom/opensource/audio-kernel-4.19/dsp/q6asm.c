@@ -26,6 +26,7 @@
 #include <linux/slab.h>
 #include <linux/debugfs.h>
 #include <linux/time.h>
+#include <linux/timekeeping.h>
 #include <linux/atomic.h>
 #include <linux/mm.h>
 
@@ -43,6 +44,39 @@
 #include <dsp/q6common.h>
 #include <dsp/q6core.h>
 #include "adsp_err.h"
+
+/*
+ * 5.15 port: the 5.15 UAPI dropped the Qualcomm codec IDs below and
+ * renumbered 0x0F/0x10 to ALAC/APE, and removed struct
+ * snd_codec_metadata / COMPRESSED_TIMESTAMP_FLAG. DSP firmware and the
+ * userspace HAL use the stock values and the 32-byte metadata header
+ * prepended to compressed buffers, so they are retained here with
+ * #ifndef guards that defer to any integration-wide compat UAPI header.
+ */
+#ifndef SND_AUDIOCODEC_AC3
+#define SND_AUDIOCODEC_AC3		((__u32) 0x00000015)
+#endif
+#ifndef SND_AUDIOCODEC_DTS
+#define SND_AUDIOCODEC_DTS		((__u32) 0x00000018)
+#endif
+#ifndef SND_AUDIOCODEC_EAC3
+#define SND_AUDIOCODEC_EAC3		((__u32) 0x00000019)
+#endif
+#ifndef SND_AUDIOCODEC_TRUEHD
+#define SND_AUDIOCODEC_TRUEHD		((__u32) 0x00000024)
+#endif
+#ifndef COMPRESSED_TIMESTAMP_FLAG
+#define COMPRESSED_TIMESTAMP_FLAG	0x0001
+#endif
+
+/* Stock 4.19 layout of struct snd_codec_metadata (length/offset/
+ * timestamp/reserved), prepended to compressed DSP buffers. */
+struct q6asm_codec_metadata {
+	__u32 length;
+	__u32 offset;
+	__u64 timestamp;
+	__u32 reserved[4];
+};
 
 #define TIMEOUT_MS  1000
 #define TRUE        0x01
@@ -120,10 +154,10 @@ static void q6asm_add_hdr_custom_topology(struct audio_client *ac,
 					  uint32_t pkt_size);
 static void q6asm_add_hdr_async(struct audio_client *ac, struct apr_hdr *hdr,
 			uint32_t pkt_size, uint32_t cmd_flg);
-static int q6asm_memory_map_regions(struct audio_client *ac, int dir,
+int q6asm_memory_map_regions(struct audio_client *ac, int dir,
 				uint32_t bufsz, uint32_t bufcnt,
 				bool is_contiguous);
-static int q6asm_memory_unmap_regions(struct audio_client *ac, int dir);
+int q6asm_memory_unmap_regions(struct audio_client *ac, int dir);
 static void q6asm_reset_buf_state(struct audio_client *ac);
 
 void *q6asm_mmap_apr_reg(void);
@@ -264,10 +298,12 @@ static int is_adsp_raise_event(uint32_t cmd)
 #define OUT_BUFFER_SIZE 56
 #define IN_BUFFER_SIZE 24
 
-static struct timeval out_cold_tv;
-static struct timeval out_warm_tv;
-static struct timeval out_cont_tv;
-static struct timeval in_cont_tv;
+/* 5.15: struct timeval is gone from the kernel; debug latency stamps
+ * use struct timespec64 with ktime_get_ts64(). */
+static struct timespec64 out_cold_tv;
+static struct timespec64 out_warm_tv;
+static struct timespec64 out_cont_tv;
+static struct timespec64 in_cont_tv;
 static long out_enable_flag;
 static long in_enable_flag;
 static struct dentry *out_dentry;
@@ -296,9 +332,10 @@ static ssize_t audio_output_latency_dbgfs_read(struct file *file,
 						OUT_BUFFER_SIZE, count);
 		return 0;
 	}
-	snprintf(out_buffer, OUT_BUFFER_SIZE, "%ld,%ld,%ld,%ld,%ld,%ld,",
-		out_cold_tv.tv_sec, out_cold_tv.tv_usec, out_warm_tv.tv_sec,
-		out_warm_tv.tv_usec, out_cont_tv.tv_sec, out_cont_tv.tv_usec);
+	snprintf(out_buffer, OUT_BUFFER_SIZE, "%lld,%ld,%lld,%ld,%lld,%ld,",
+		(long long)out_cold_tv.tv_sec, out_cold_tv.tv_nsec / 1000,
+		(long long)out_warm_tv.tv_sec, out_warm_tv.tv_nsec / 1000,
+		(long long)out_cont_tv.tv_sec, out_cont_tv.tv_nsec / 1000);
 	return  simple_read_from_buffer(buf, OUT_BUFFER_SIZE, ppos,
 						out_buffer, OUT_BUFFER_SIZE);
 }
@@ -353,8 +390,9 @@ static ssize_t audio_input_latency_dbgfs_read(struct file *file,
 						IN_BUFFER_SIZE, count);
 		return 0;
 	}
-	snprintf(in_buffer, IN_BUFFER_SIZE, "%ld,%ld,",
-				in_cont_tv.tv_sec, in_cont_tv.tv_usec);
+	snprintf(in_buffer, IN_BUFFER_SIZE, "%lld,%ld,",
+				(long long)in_cont_tv.tv_sec,
+				in_cont_tv.tv_nsec / 1000);
 	return  simple_read_from_buffer(buf, IN_BUFFER_SIZE, ppos,
 						in_buffer, IN_BUFFER_SIZE);
 }
@@ -392,28 +430,19 @@ static const struct file_operations audio_input_latency_debug_fops = {
 
 /*
  * get_monotonic_timeval -
- *       This method returns a structure in timeval
- *       format (sec,microsec) by using ktime kernel
- *       API to get time in nano secs and then converts
- *       it to timeval format
+ *       This method returns the monotonic time as struct timespec64
+ *       via ktime_get_ts64(). Callers print tv_sec and tv_nsec/1000
+ *       (microsec) as expected by audio HAL.
  *
- * ktime_get [nsec]-> ktime_to_timespec [sec,nsec]-> timeval[sec,usec]
- *
- * Returns struct timeval
+ * Returns struct timespec64
 */
-static struct timeval get_monotonic_timeval(void)
+static struct timespec64 get_monotonic_timeval(void)
 {
-	static struct timeval out_tval;
+	static struct timespec64 out_tval;
 
-	/* Get time from monotonic clock in nanoseconds */
-	ktime_t kTimeNsec = ktime_get();
+	/* Get monotonic time directly in sec,nanosec format */
+	ktime_get_ts64(&out_tval);
 
-	/* Convert it to timespec format and later to timeval as expected by audio HAL */
-	struct timespec temp_tspec = ktime_to_timespec(kTimeNsec);
-
-	/* Time returned above is in sec,nanosec format, needs to convert to sec,microsec */
-	out_tval.tv_usec = temp_tspec.tv_nsec/1000;
-	out_tval.tv_sec = temp_tspec.tv_sec;
 	return out_tval;
 }
 
@@ -425,9 +454,9 @@ static void config_debug_fs_write_cb(void)
 		 */
 		if (out_cold_index != 1) {
 			out_cold_tv = get_monotonic_timeval();
-			pr_debug("COLD: apr_send_pkt at %ld sec %ld microsec\n",
-				out_cold_tv.tv_sec,
-				out_cold_tv.tv_usec);
+			pr_debug("COLD: apr_send_pkt at %lld sec %ld microsec\n",
+				(long long)out_cold_tv.tv_sec,
+				out_cold_tv.tv_nsec / 1000);
 			out_cold_index = 1;
 		}
 		pr_debug("%s: out_enable_flag %ld\n",
@@ -450,9 +479,10 @@ static void config_debug_fs_read_cb(void)
 		 */
 		if (in_cont_index == 7) {
 			in_cont_tv = get_monotonic_timeval();
-			pr_info("%s: read buffer at %ld sec %ld microsec\n",
+			pr_info("%s: read buffer at %lld sec %ld microsec\n",
 				__func__,
-				in_cont_tv.tv_sec, in_cont_tv.tv_usec);
+				(long long)in_cont_tv.tv_sec,
+				in_cont_tv.tv_nsec / 1000);
 		}
 		in_cont_index++;
 	}
@@ -467,8 +497,9 @@ static void config_debug_fs_run(void)
 {
 	if (out_enable_flag) {
 		out_cold_tv = get_monotonic_timeval();
-		pr_debug("%s: COLD apr_send_pkt at %ld sec %ld microsec\n",
-			__func__, out_cold_tv.tv_sec, out_cold_tv.tv_usec);
+		pr_debug("%s: COLD apr_send_pkt at %lld sec %ld microsec\n",
+			__func__, (long long)out_cold_tv.tv_sec,
+			out_cold_tv.tv_nsec / 1000);
 	}
 }
 
@@ -482,10 +513,10 @@ static void config_debug_fs_write(struct audio_buffer *ab)
 		if ((strcmp(((char *)ab->data), zero_pattern)) &&
 		(!strcmp(((char *)ab->data + 2), zero_pattern))) {
 			out_warm_tv = get_monotonic_timeval();
-			pr_debug("%s: WARM:apr_send_pkt at %ld sec %ld microsec\n",
+			pr_debug("%s: WARM:apr_send_pkt at %lld sec %ld microsec\n",
 			 __func__,
-			 out_warm_tv.tv_sec,
-			out_warm_tv.tv_usec);
+			 (long long)out_warm_tv.tv_sec,
+			out_warm_tv.tv_nsec / 1000);
 			pr_debug("%s: Warm Pattern Matched\n", __func__);
 		}
 		/* If First two byte is zero and last two byte is
@@ -494,10 +525,10 @@ static void config_debug_fs_write(struct audio_buffer *ab)
 		else if ((!strcmp(((char *)ab->data), zero_pattern))
 		&& (strcmp(((char *)ab->data + 2), zero_pattern))) {
 			out_cont_tv = get_monotonic_timeval();
-			pr_debug("%s: CONT:apr_send_pkt at %ld sec %ld microsec\n",
+			pr_debug("%s: CONT:apr_send_pkt at %lld sec %ld microsec\n",
 			__func__,
-			out_cont_tv.tv_sec,
-			out_cont_tv.tv_usec);
+			(long long)out_cont_tv.tv_sec,
+			out_cont_tv.tv_nsec / 1000);
 			pr_debug("%s: Cont Pattern Matched\n", __func__);
 		}
 	}
@@ -1592,6 +1623,8 @@ int q6asm_audio_client_buf_alloc_contiguous(unsigned int dir,
 		pr_err("%s: buffer already allocated\n", __func__);
 		return 0;
 	}
+
+
 	mutex_lock(&ac->cmd_lock);
 	buf = kzalloc(((sizeof(struct audio_buffer))*bufcnt),
 			GFP_KERNEL);
@@ -5051,7 +5084,7 @@ EXPORT_SYMBOL(q6asm_set_encdec_chan_map);
  * @endianness: endianness of the pcm data
  * @mode: Mode to provide additional info about the pcm input data
  */
-static int q6asm_enc_cfg_blk_pcm_v5(struct audio_client *ac,
+int q6asm_enc_cfg_blk_pcm_v5(struct audio_client *ac,
 			     uint32_t rate, uint32_t channels,
 			     uint16_t bits_per_sample, bool use_default_chmap,
 			     bool use_back_flavor, u8 *channel_map,
@@ -8442,7 +8475,7 @@ EXPORT_SYMBOL(q6asm_memory_unmap);
  *
  * Returns 0 on success or error on failure
  */
-static int q6asm_memory_map_regions(struct audio_client *ac, int dir,
+int q6asm_memory_map_regions(struct audio_client *ac, int dir,
 				uint32_t bufsz, uint32_t bufcnt,
 				bool is_contiguous)
 {
@@ -8598,7 +8631,7 @@ EXPORT_SYMBOL(q6asm_memory_map_regions);
  *
  * Returns 0 on success or error on failure
  */
-static int q6asm_memory_unmap_regions(struct audio_client *ac, int dir)
+int q6asm_memory_unmap_regions(struct audio_client *ac, int dir)
 {
 	struct avs_cmd_shared_mem_unmap_regions mem_unmap;
 	struct audio_port_data *port = NULL;
@@ -9541,7 +9574,7 @@ int q6asm_async_write(struct audio_client *ac,
 	else {
 		if (param->flags & SET_TIMESTAMP)
 			lbuf_phys_addr = param->paddr -
-				sizeof(struct snd_codec_metadata);
+				sizeof(struct q6asm_codec_metadata);
 		else
 			lbuf_phys_addr = param->paddr;
 	}
@@ -9630,7 +9663,7 @@ int q6asm_async_read(struct audio_client *ac,
 	} else {
 		if (param->flags & COMPRESSED_TIMESTAMP_FLAG)
 			lbuf_phys_addr = param->paddr -
-				 sizeof(struct snd_codec_metadata);
+				 sizeof(struct q6asm_codec_metadata);
 		else
 			lbuf_phys_addr = param->paddr;
 		dir = OUT;

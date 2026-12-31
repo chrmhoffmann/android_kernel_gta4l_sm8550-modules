@@ -24,6 +24,12 @@
 #include "adsp_err.h"
 #include "q6afecal-hwdep.h"
 
+
+
+
+
+
+
 #define WAKELOCK_TIMEOUT	5000
 #define AFE_CLK_TOKEN	1024
 
@@ -248,6 +254,7 @@ struct afe_ctl {
 	/* FTM spk params */
 	uint32_t initial_cal;
 	uint32_t v_vali_flag;
+
 	uint32_t num_spkrs;
 	uint32_t cps_ch_mask;
 	struct afe_cps_hw_intf_cfg *cps_config;
@@ -335,6 +342,7 @@ bool afe_close_done[2] = {true, true};
 #define SIZEOF_CFG_CMD(y) \
 		(sizeof(struct apr_hdr) + sizeof(u16) + (sizeof(struct y)))
 
+
 static bool q6afe_is_afe_lsm_port(int port_id);
 
 static void q6afe_unload_avcs_modules(u16 port_id, int index)
@@ -352,6 +360,8 @@ static void q6afe_unload_avcs_modules(u16 port_id, int index)
 	kfree(pm[index]);
 	pm[index] = NULL;
 }
+
+
 
 static int q6afe_load_avcs_modules(int num_modules, u16 port_id,
 		 uint32_t use_case, u32 format_id)
@@ -1083,18 +1093,18 @@ static int32_t afe_callback(struct apr_client_data *data, void *priv)
 					   data->payload_size))
 			return 0;
 
-		if (data->opcode == AFE_PORT_CMDRSP_GET_PARAM_V3)
-			param_id_pos = 4;
-		else
+		    if (data->opcode == AFE_PORT_CMDRSP_GET_PARAM_V3)
+                        param_id_pos = 4;
+		    else
 			param_id_pos = 3;
 
-		if (data->payload_size >= param_id_pos * sizeof(uint32_t))
+		    if (data->payload_size >= param_id_pos * sizeof(uint32_t))
 				param_id = payload[param_id_pos - 1];
-		else {
+		    else {
 			pr_err("%s: Error: size %d is less than expected\n",
 				__func__, data->payload_size);
 			return -EINVAL;
-		}
+		    }
 
 		if (param_id == AUDPROC_PARAM_ID_FFV_DOA_TRACKING_MONITOR) {
 			doa_tracking_mon_afe_cb_handler(data->opcode,
@@ -1103,6 +1113,7 @@ static int32_t afe_callback(struct apr_client_data *data, void *priv)
 			av_dev_drift_afe_cb_handler(data->opcode, data->payload,
 						    data->payload_size);
 		} else {
+
 			if (sp_make_afe_callback(data->opcode, data->payload,
 						 data->payload_size))
 				return -EINVAL;
@@ -1906,6 +1917,7 @@ static int q6afe_get_params(u16 port_id, struct mem_mapping_hdr *mem_hdr,
 	else
 		return q6afe_get_params_v2(port_id, index, NULL, param_hdr);
 }
+
 
 /*
  * This function shouldn't be called directly. Instead call
@@ -6695,7 +6707,7 @@ int afe_pseudo_port_start_nowait(u16 port_id)
 	start.hdr.pkt_size = sizeof(start);
 	start.hdr.src_port = 0;
 	start.hdr.dest_port = 0;
-	start.hdr.token = 0;
+		start.hdr.token = 0;
 	start.hdr.opcode = AFE_PSEUDOPORT_CMD_START;
 	start.port_id = port_id;
 	start.timing = 1;
@@ -6788,6 +6800,7 @@ int afe_pseudo_port_stop_nowait(u16 port_id)
 	stop.hdr.opcode = AFE_PSEUDOPORT_CMD_STOP;
 	stop.port_id = port_id;
 	stop.reserved = 0;
+	/*modify for race condition while receiving adsp response */
 	stop.hdr.token = index;
 
 	ret = afe_apr_send_pkt(&stop, NULL);
@@ -10109,6 +10122,12 @@ int afe_spk_prot_feed_back_cfg(int src_port, int dst_port,
 			AFE_PARAM_ID_FEEDBACK_PATH_CFG, &prot_config,
 			 sizeof(union afe_spkr_prot_config));
 
+	prot_config.feedback_path_cfg.num_channels = index;
+	pr_debug("%s no of channels: %d\n", __func__, index);
+	prot_config.feedback_path_cfg.minor_version = 1;
+	ret = afe_spk_prot_prepare(src_port, dst_port,
+			AFE_PARAM_ID_FEEDBACK_PATH_CFG, &prot_config,
+			 sizeof(union afe_spkr_prot_config));
 fail_cmd:
 	return ret;
 }
@@ -11092,6 +11111,8 @@ static void afe_release_uevent_data(struct kobject *kobj)
 	kfree(data);
 }
 
+
+
 int __init afe_init(void)
 {
 	int i = 0, ret;
@@ -11161,6 +11182,7 @@ int __init afe_init(void)
 
 void afe_exit(void)
 {
+
 	if (this_afe.apr) {
 		apr_reset(this_afe.apr);
 		atomic_set(&this_afe.state, 0);

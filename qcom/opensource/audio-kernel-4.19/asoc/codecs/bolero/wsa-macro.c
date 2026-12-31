@@ -150,6 +150,13 @@ static int wsa_macro_get_channel_map(struct snd_soc_dai *dai,
 				unsigned int *tx_num, unsigned int *tx_slot,
 				unsigned int *rx_num, unsigned int *rx_slot);
 static int wsa_macro_digital_mute(struct snd_soc_dai *dai, int mute);
+
+static int wsa_macro_digital_mute_stream(struct snd_soc_dai *dai, int mute, int stream)
+{
+	return wsa_macro_digital_mute(dai, mute);
+}
+
+
 /* Hold instance to soundwire platform device */
 struct wsa_macro_swr_ctrl_data {
 	struct platform_device *wsa_swr_pdev;
@@ -381,7 +388,7 @@ static const struct snd_kcontrol_new rx_mix_ec1_mux =
 static struct snd_soc_dai_ops wsa_macro_dai_ops = {
 	.hw_params = wsa_macro_hw_params,
 	.get_channel_map = wsa_macro_get_channel_map,
-	.digital_mute = wsa_macro_digital_mute,
+	.mute_stream = wsa_macro_digital_mute_stream,
 };
 
 static struct snd_soc_dai_driver wsa_macro_dai[] = {
@@ -615,9 +622,9 @@ static int wsa_macro_set_prim_interpolator_rate(struct snd_soc_dai *dai,
 		for (j = 0; j < NUM_INTERPOLATORS; j++) {
 			int_mux_cfg1 = int_mux_cfg0 + WSA_MACRO_MUX_CFG1_OFFSET;
 
-			int_mux_cfg0_val = snd_soc_component_read32(component,
+			int_mux_cfg0_val = snd_soc_component_read(component,
 							int_mux_cfg0);
-			int_mux_cfg1_val = snd_soc_component_read32(component,
+			int_mux_cfg1_val = snd_soc_component_read(component,
 							int_mux_cfg1);
 			inp0_sel = int_mux_cfg0_val & WSA_MACRO_MUX_INP_MASK1;
 			inp1_sel = (int_mux_cfg0_val >>
@@ -679,7 +686,7 @@ static int wsa_macro_set_mix_interpolator_rate(struct snd_soc_dai *dai,
 
 		int_mux_cfg1 = BOLERO_CDC_WSA_RX_INP_MUX_RX_INT0_CFG1;
 		for (j = 0; j < NUM_INTERPOLATORS; j++) {
-			int_mux_cfg1_val = snd_soc_component_read32(component,
+			int_mux_cfg1_val = snd_soc_component_read(component,
 							int_mux_cfg1) &
 							WSA_MACRO_MUX_INP_MASK1;
 			if (int_mux_cfg1_val == int_2_inp +
@@ -818,7 +825,7 @@ static int wsa_macro_get_channel_map(struct snd_soc_dai *dai,
 		*rx_num = cnt;
 		break;
 	case WSA_MACRO_AIF_ECHO:
-		val = snd_soc_component_read32(component,
+		val = snd_soc_component_read(component,
 			BOLERO_CDC_WSA_RX_INP_MUX_RX_MIX_CFG0);
 		if (val & WSA_MACRO_EC_MIX_TX1_MASK) {
 			mask |= 0x2;
@@ -867,11 +874,11 @@ static int wsa_macro_digital_mute(struct snd_soc_dai *dai, int mute)
 				WSA_MACRO_RX_PATH_DSMDEM_OFFSET;
 		int_mux_cfg0 = BOLERO_CDC_WSA_RX_INP_MUX_RX_INT0_CFG0 + j * 8;
 		int_mux_cfg1 = int_mux_cfg0 + 4;
-		int_mux_cfg0_val = snd_soc_component_read32(component,
+		int_mux_cfg0_val = snd_soc_component_read(component,
 							int_mux_cfg0);
-		int_mux_cfg1_val = snd_soc_component_read32(component,
+		int_mux_cfg1_val = snd_soc_component_read(component,
 							int_mux_cfg1);
-		if (snd_soc_component_read32(component, dsm_reg) & 0x01) {
+		if (snd_soc_component_read(component, dsm_reg) & 0x01) {
 			if (int_mux_cfg0_val || (int_mux_cfg1_val & 0x38))
 				snd_soc_component_update_bits(component, reg,
 							0x20, 0x20);
@@ -1290,7 +1297,7 @@ static int wsa_macro_enable_mix_path(struct snd_soc_dapm_widget *w,
 	switch (event) {
 	case SND_SOC_DAPM_PRE_PMU:
 		wsa_macro_enable_swr(w, kcontrol, event);
-		val = snd_soc_component_read32(component, gain_reg);
+		val = snd_soc_component_read(component, gain_reg);
 		val += offset_val;
 		snd_soc_component_write(component, gain_reg, val);
 		break;
@@ -1442,8 +1449,8 @@ static bool wsa_macro_adie_lb(struct snd_soc_component *component,
 
 	int_mux_cfg0 = BOLERO_CDC_WSA_RX_INP_MUX_RX_INT0_CFG0 + interp_idx * 8;
 	int_mux_cfg1 = int_mux_cfg0 + 4;
-	int_mux_cfg0_val = snd_soc_component_read32(component, int_mux_cfg0);
-	int_mux_cfg1_val = snd_soc_component_read32(component, int_mux_cfg1);
+	int_mux_cfg0_val = snd_soc_component_read(component, int_mux_cfg0);
+	int_mux_cfg1_val = snd_soc_component_read(component, int_mux_cfg1);
 
 	int_n_inp0 = int_mux_cfg0_val & 0x0F;
 	if (int_n_inp0 == INTn_1_INP_SEL_DEC0 ||
@@ -1544,7 +1551,7 @@ static int wsa_macro_enable_prim_interpolator(
 				0x1, 0x1);
 		}
 		if ((reg != prim_int_reg) &&
-		    ((snd_soc_component_read32(
+		    ((snd_soc_component_read(
 				component, prim_int_reg)) & 0x10))
 			snd_soc_component_update_bits(component, reg,
 					0x10, 0x10);
@@ -1630,7 +1637,7 @@ static int wsa_macro_enable_interpolator(struct snd_soc_dapm_widget *w,
 					0x01, 0x01);
 			offset_val = -2;
 		}
-		val = snd_soc_component_read32(component, gain_reg);
+		val = snd_soc_component_read(component, gain_reg);
 		val += offset_val;
 		snd_soc_component_write(component, gain_reg, val);
 		wsa_macro_config_ear_spkr_gain(component, wsa_priv,
@@ -1659,7 +1666,7 @@ static int wsa_macro_enable_interpolator(struct snd_soc_dapm_widget *w,
 					BOLERO_CDC_WSA_RX1_RX_PATH_MIX_SEC0,
 					0x01, 0x00);
 			offset_val = 2;
-			val = snd_soc_component_read32(component, gain_reg);
+			val = snd_soc_component_read(component, gain_reg);
 			val += offset_val;
 			snd_soc_component_write(component, gain_reg, val);
 		}
@@ -1754,7 +1761,7 @@ static int wsa_macro_spk_boost_event(struct snd_soc_dapm_widget *w,
 						0x01, 0x01);
 		snd_soc_component_update_bits(component, boost_path_ctl,
 						0x10, 0x10);
-		if ((snd_soc_component_read32(component, reg_mix)) & 0x10)
+		if ((snd_soc_component_read(component, reg_mix)) & 0x10)
 			snd_soc_component_update_bits(component, reg_mix,
 						0x10, 0x00);
 		break;
@@ -1914,7 +1921,7 @@ static int wsa_macro_enable_echo(struct snd_soc_dapm_widget *w,
 
 	dev_dbg(wsa_dev, "%s %d %s\n", __func__, event, w->name);
 
-	val = snd_soc_component_read32(component,
+	val = snd_soc_component_read(component,
 				BOLERO_CDC_WSA_RX_INP_MUX_RX_MIX_CFG0);
 	if (!(strcmp(w->name, "WSA RX_MIX EC0_MUX")))
 		ec_tx = (val & 0x07) - 1;
@@ -2131,7 +2138,7 @@ static int wsa_macro_spkr_left_boost_stage_get(struct snd_kcontrol *kcontrol,
 	struct snd_soc_component *component =
 				snd_soc_kcontrol_component(kcontrol);
 
-	bst_state_max = snd_soc_component_read32(component,
+	bst_state_max = snd_soc_component_read(component,
 				BOLERO_CDC_WSA_BOOST0_BOOST_CTL);
 	bst_state_max = (bst_state_max & 0x0c) >> 2;
 	ucontrol->value.integer.value[0] = bst_state_max;
@@ -2163,7 +2170,7 @@ static int wsa_macro_spkr_right_boost_stage_get(struct snd_kcontrol *kcontrol,
 	struct snd_soc_component *component =
 				snd_soc_kcontrol_component(kcontrol);
 
-	bst_state_max = snd_soc_component_read32(component,
+	bst_state_max = snd_soc_component_read(component,
 				BOLERO_CDC_WSA_BOOST1_BOOST_CTL);
 	bst_state_max = (bst_state_max & 0x0c) >> 2;
 	ucontrol->value.integer.value[0] = bst_state_max;
@@ -2276,7 +2283,7 @@ static int wsa_macro_vbat_bcl_gsm_mode_func_get(struct snd_kcontrol *kcontrol,
 			snd_soc_kcontrol_component(kcontrol);
 
 	ucontrol->value.integer.value[0] =
-	    ((snd_soc_component_read32(
+	    ((snd_soc_component_read(
 		component, BOLERO_CDC_WSA_VBAT_BCL_VBAT_CFG) & 0x04) ?
 	    1 : 0);
 
@@ -2836,14 +2843,19 @@ static int wsa_macro_core_vote(void *handle, bool enable)
 	}
 
 	if (enable) {
-		pm_runtime_get_sync(wsa_priv->dev);
-		if (bolero_check_core_votes(wsa_priv->dev))
+		rc = pm_runtime_get_sync(wsa_priv->dev);
+		if (rc < 0) {
+			pm_runtime_put_noidle(wsa_priv->dev);
+		} else if (bolero_check_core_votes(wsa_priv->dev)) {
 			rc = 0;
-		else
+		} else {
+			pm_runtime_mark_last_busy(wsa_priv->dev);
+			pm_runtime_put_autosuspend(wsa_priv->dev);
 			rc = -ENOTSYNC;
+		}
 	} else {
-		pm_runtime_put_autosuspend(wsa_priv->dev);
 		pm_runtime_mark_last_busy(wsa_priv->dev);
+		pm_runtime_put_autosuspend(wsa_priv->dev);
 	}
 	return rc;
 }
@@ -3012,16 +3024,70 @@ static int wsa_macro_deinit(struct snd_soc_component *component)
 	return 0;
 }
 
+struct sm8250_wsa_child_stall_ctx {
+	struct delayed_work dwork;
+	struct device *dev;
+	const char *child;
+};
+
+static void sm8250_wsa_child_stall_fn(struct work_struct *work)
+{
+	struct sm8250_wsa_child_stall_ctx *ctx =
+		container_of(to_delayed_work(work),
+			     struct sm8250_wsa_child_stall_ctx, dwork);
+
+	dev_err(ctx->dev,
+		"sm8250_audio: phase_child_work_stall id=wsa name=%s timeout_ms=8000\n",
+		ctx->child);
+	msleep(50);
+}
+
+static char *sm8250_wsa_swr = "auto";
+module_param(sm8250_wsa_swr, charp, 0644);
+MODULE_PARM_DESC(sm8250_wsa_swr,
+	"WSA SWR master child creation policy: auto (skip when qcom,wsa-max-devs==0), skip, or keep");
+
+static bool sm8250_should_skip_wsa_swr(const char **reason_out)
+{
+	struct device_node *snd_np;
+	u32 wsa_max = 1;
+	int rc;
+
+	if (sm8250_wsa_swr && sysfs_streq(sm8250_wsa_swr, "skip")) {
+		*reason_out = "param-skip";
+		return true;
+	}
+	if (sm8250_wsa_swr && sysfs_streq(sm8250_wsa_swr, "keep")) {
+		*reason_out = "param-keep";
+		return false;
+	}
+
+	snd_np = of_find_node_with_property(NULL, "qcom,wsa-max-devs");
+	if (snd_np) {
+		rc = of_property_read_u32(snd_np, "qcom,wsa-max-devs", &wsa_max);
+		of_node_put(snd_np);
+		if (rc == 0 && wsa_max == 0) {
+			*reason_out = "wsa-max-devs-0";
+			return true;
+		}
+	}
+
+	*reason_out = "wsa-enabled";
+	return false;
+}
+
 static void wsa_macro_add_child_devices(struct work_struct *work)
 {
 	struct wsa_macro_priv *wsa_priv;
 	struct platform_device *pdev;
 	struct device_node *node;
 	struct wsa_macro_swr_ctrl_data *swr_ctrl_data = NULL, *temp;
-	int ret;
+	int ret = 0;
 	u16 count = 0, ctrl_num = 0;
 	struct wsa_macro_swr_ctrl_platform_data *platdata;
 	char plat_dev_name[WSA_MACRO_SWR_STRING_LEN];
+	struct sm8250_wsa_child_stall_ctx stall_ctx;
+	const char *skip_reason = NULL;
 
 	wsa_priv = container_of(work, struct wsa_macro_priv,
 			     wsa_macro_add_child_devices_work);
@@ -3036,15 +3102,24 @@ static void wsa_macro_add_child_devices(struct work_struct *work)
 		return;
 	}
 
+	dev_info(wsa_priv->dev, "sm8250_audio: phase_child_work_entry id=wsa\n");
+	msleep(50);
 	platdata = &wsa_priv->swr_plat_data;
 	wsa_priv->child_count = 0;
 
 	for_each_available_child_of_node(wsa_priv->dev->of_node, node) {
 		if (strnstr(node->name, "wsa_swr_master",
-				strlen("wsa_swr_master")) != NULL)
+				strlen("wsa_swr_master")) != NULL) {
+			if (sm8250_should_skip_wsa_swr(&skip_reason)) {
+				dev_info(wsa_priv->dev,
+					 "sm8250_audio: phase_child_create_skipped name=wsa_swr_ctrl id=wsa reason=%s\n",
+					 skip_reason);
+				msleep(50);
+				continue;
+			}
 			strlcpy(plat_dev_name, "wsa_swr_ctrl",
 				(WSA_MACRO_SWR_STRING_LEN - 1));
-		else if (strnstr(node->name, "msm_cdc_pinctrl",
+		} else if (strnstr(node->name, "msm_cdc_pinctrl",
 				 strlen("msm_cdc_pinctrl")) != NULL)
 			strlcpy(plat_dev_name, node->name,
 				(WSA_MACRO_SWR_STRING_LEN - 1));
@@ -3073,7 +3148,23 @@ static void wsa_macro_add_child_devices(struct work_struct *work)
 			}
 		}
 
+		dev_info(wsa_priv->dev,
+			 "sm8250_audio: phase_child_create name=%s id=wsa\n",
+			 plat_dev_name);
+		msleep(50);
+		INIT_DELAYED_WORK_ONSTACK(&stall_ctx.dwork,
+					  sm8250_wsa_child_stall_fn);
+		stall_ctx.dev = wsa_priv->dev;
+		stall_ctx.child = plat_dev_name;
+		schedule_delayed_work(&stall_ctx.dwork,
+				      msecs_to_jiffies(8000));
 		ret = platform_device_add(pdev);
+		cancel_delayed_work_sync(&stall_ctx.dwork);
+		destroy_delayed_work_on_stack(&stall_ctx.dwork);
+		dev_info(wsa_priv->dev,
+			 "sm8250_audio: phase_child_created name=%s id=wsa rc=%d\n",
+			 plat_dev_name, ret);
+		msleep(50);
 		if (ret) {
 			dev_err(&pdev->dev,
 				"%s: Cannot add platform device\n",
@@ -3102,15 +3193,25 @@ static void wsa_macro_add_child_devices(struct work_struct *work)
 		if (wsa_priv->child_count < WSA_MACRO_CHILD_DEVICES_MAX)
 			wsa_priv->pdev_child_devices[
 					wsa_priv->child_count++] = pdev;
-		else
+		else {
+			ret = -EOVERFLOW;
 			goto err;
+		}
 	}
 
+	dev_info(wsa_priv->dev,
+		 "sm8250_audio: phase_child_work_return id=wsa rc=0 children=%u\n",
+		 wsa_priv->child_count);
+	msleep(50);
 	return;
 fail_pdev_add:
 	for (count = 0; count < wsa_priv->child_count; count++)
 		platform_device_put(wsa_priv->pdev_child_devices[count]);
 err:
+	dev_info(wsa_priv->dev,
+		 "sm8250_audio: phase_child_work_return id=wsa rc=%d children=%u\n",
+		 ret, wsa_priv->child_count);
+	msleep(50);
 	return;
 }
 

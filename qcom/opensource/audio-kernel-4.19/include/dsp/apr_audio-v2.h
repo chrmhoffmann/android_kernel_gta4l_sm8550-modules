@@ -9,6 +9,7 @@
 
 #include <ipc/apr.h>
 #include <linux/msm_audio.h>
+#include <dsp/q6-apr-compat.h>
 
 /* number of threshold levels in speaker protection module */
 #define MAX_CPS_LEVELS 3
@@ -894,6 +895,7 @@ struct audproc_volume_ctrl_master_gain {
 	/* Clients must set this field to zero. */
 	uint16_t                  reserved;
 } __packed;
+
 
 struct audproc_soft_step_volume_params {
 /*

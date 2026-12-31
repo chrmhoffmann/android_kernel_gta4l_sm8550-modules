@@ -40,6 +40,316 @@
 #include "msm-pcm-routing-v2.h"
 #include "msm-qti-pp-config.h"
 
+/*
+ * 5.15 UAPI carry for the stock Qualcomm compressed-audio ABI.
+ *
+ * The 5.15 include/uapi/sound/compress_params.h and compress_offload.h
+ * dropped or renumbered several Qualcomm codec IDs, render/clock modes
+ * and metadata keys, shrank union snd_codec_options, and replaced the
+ * struct snd_codec tail (compr_passthr/flags) and struct
+ * snd_codec_metadata with reserved words. The Find X3 audio HAL speaks
+ * the stock ABI, so this TU carries the stock definitions locally:
+ *
+ * - missing codec IDs / modes / metadata keys are defined with their
+ *   exact stock numeric values (guarded so a future UAPI can override);
+ * - SND_AUDIOCODEC_ALAC/APE are restored to stock values (5.15 reuses
+ *   those numbers for other codecs);
+ * - the stock struct snd_codec / union snd_codec_options /
+ *   struct snd_compr_params / struct snd_codec_metadata layouts are
+ *   shadowed as msm_stock_* with static size checks. Driver-internally
+ *   everything runs on the stock layout; translation to/from the 5.15
+ *   core structs happens at the set_params boundary
+ *   (msm_compr_params_to_stock) and is documented there.
+ */
+#include <linux/build_bug.h>
+#include <linux/stddef.h>
+
+/* Codec IDs absent from 5.15; stock Qualcomm values (userspace ABI). */
+#ifndef SND_AUDIOCODEC_MP2
+#define SND_AUDIOCODEC_MP2		((__u32) 0x00000013)
+#endif
+#ifndef SND_AUDIOCODEC_AC3
+#define SND_AUDIOCODEC_AC3		((__u32) 0x00000015)
+#endif
+#ifndef SND_AUDIOCODEC_WMA_PRO
+#define SND_AUDIOCODEC_WMA_PRO		((__u32) 0x00000017)
+#endif
+#ifndef SND_AUDIOCODEC_DTS
+#define SND_AUDIOCODEC_DTS		((__u32) 0x00000018)
+#endif
+#ifndef SND_AUDIOCODEC_EAC3
+#define SND_AUDIOCODEC_EAC3		((__u32) 0x00000019)
+#endif
+#ifndef SND_AUDIOCODEC_DSD
+#define SND_AUDIOCODEC_DSD		((__u32) 0x00000022)
+#endif
+#ifndef SND_AUDIOCODEC_APTX
+#define SND_AUDIOCODEC_APTX		((__u32) 0x00000023)
+#endif
+#ifndef SND_AUDIOCODEC_TRUEHD
+#define SND_AUDIOCODEC_TRUEHD		((__u32) 0x00000024)
+#endif
+/*
+ * 5.15 reuses these numbers (ALAC 0x0F, APE 0x10); the HAL uses the
+ * stock values below.
+ */
+#undef SND_AUDIOCODEC_ALAC
+#define SND_AUDIOCODEC_ALAC		((__u32) 0x00000020)
+#undef SND_AUDIOCODEC_APE
+#define SND_AUDIOCODEC_APE		((__u32) 0x00000021)
+
+/* Render/clock modes absent from 5.15; stock values. */
+#ifndef SNDRV_COMPRESS_RENDER_MODE_AUDIO_MASTER
+#define SNDRV_COMPRESS_RENDER_MODE_AUDIO_MASTER 0
+#endif
+#ifndef SNDRV_COMPRESS_RENDER_MODE_STC_MASTER
+#define SNDRV_COMPRESS_RENDER_MODE_STC_MASTER 1
+#endif
+#ifndef SNDRV_COMPRESS_RENDER_MODE_TTP
+#define SNDRV_COMPRESS_RENDER_MODE_TTP 2
+#endif
+#ifndef SNDRV_COMPRESS_CLK_REC_MODE_NONE
+#define SNDRV_COMPRESS_CLK_REC_MODE_NONE 0
+#endif
+#ifndef SNDRV_COMPRESS_CLK_REC_MODE_AUTO
+#define SNDRV_COMPRESS_CLK_REC_MODE_AUTO 1
+#endif
+
+/* Metadata keys absent from the 5.15 enum (which keeps only 1, 2). */
+#ifndef SNDRV_COMPRESS_MIN_BLK_SIZE
+#define SNDRV_COMPRESS_MIN_BLK_SIZE 3
+#endif
+#ifndef SNDRV_COMPRESS_MAX_BLK_SIZE
+#define SNDRV_COMPRESS_MAX_BLK_SIZE 4
+#endif
+#ifndef SNDRV_COMPRESS_PATH_DELAY
+#define SNDRV_COMPRESS_PATH_DELAY 5
+#endif
+#ifndef SNDRV_COMPRESS_RENDER_MODE
+#define SNDRV_COMPRESS_RENDER_MODE 6
+#endif
+#ifndef SNDRV_COMPRESS_CLK_REC_MODE
+#define SNDRV_COMPRESS_CLK_REC_MODE 7
+#endif
+#ifndef SNDRV_COMPRESS_RENDER_WINDOW
+#define SNDRV_COMPRESS_RENDER_WINDOW 8
+#endif
+#ifndef SNDRV_COMPRESS_START_DELAY
+#define SNDRV_COMPRESS_START_DELAY 9
+#endif
+#ifndef SNDRV_COMPRESS_ENABLE_ADJUST_SESSION_CLOCK
+#define SNDRV_COMPRESS_ENABLE_ADJUST_SESSION_CLOCK 10
+#endif
+#ifndef SNDRV_COMPRESS_ADJUST_SESSION_CLOCK
+#define SNDRV_COMPRESS_ADJUST_SESSION_CLOCK 11
+#endif
+#ifndef SNDRV_COMPRESS_IN_TTP_OFFSET
+#define SNDRV_COMPRESS_IN_TTP_OFFSET 13
+#endif
+#ifndef SNDRV_COMPRESS_DSP_POSITION
+#define SNDRV_COMPRESS_DSP_POSITION 10
+#endif
+
+#ifndef COMPRESSED_TIMESTAMP_FLAG
+#define COMPRESSED_TIMESTAMP_FLAG 0x0001
+#endif
+
+/* Stock option/codec structs (exact 4.19 Qualcomm layout). */
+struct msm_stock_snd_enc_wma {
+	__u32 super_block_align;
+	__u32 bits_per_sample;
+	__u32 channelmask;
+	__u32 encodeopt;
+	__u32 encodeopt1;
+	__u32 encodeopt2;
+	__u32 avg_bit_rate;
+};
+
+struct msm_stock_snd_dec_flac {
+	__u16 sample_size;
+	__u16 min_blk_size;
+	__u16 max_blk_size;
+	__u16 min_frame_size;
+	__u16 max_frame_size;
+};
+
+struct msm_stock_snd_dec_vorbis {
+	__u32 bit_stream_fmt;
+};
+
+struct msm_stock_snd_dec_alac {
+	__u32 frame_length;
+	__u8 compatible_version;
+	__u8 bit_depth;
+	__u8 pb;
+	__u8 mb;
+	__u8 kb;
+	__u8 num_channels;
+	__u16 max_run;
+	__u32 max_frame_bytes;
+	__u32 avg_bit_rate;
+	__u32 sample_rate;
+	__u32 channel_layout_tag;
+};
+
+struct msm_stock_snd_dec_ape {
+	__u16 compatible_version;
+	__u16 compression_level;
+	__u32 format_flags;
+	__u32 blocks_per_frame;
+	__u32 final_frame_blocks;
+	__u32 total_frames;
+	__u16 bits_per_sample;
+	__u16 num_channels;
+	__u32 sample_rate;
+	__u32 seek_table_present;
+};
+
+struct msm_stock_snd_dec_aptx {
+	__u32 lap;
+	__u32 uap;
+	__u32 nap;
+};
+
+struct msm_stock_snd_dec_thd {
+	__u32 params_length;
+	__u32 params_id[8];
+	__u32 params_value[8];
+};
+
+struct msm_stock_snd_dec_dsd {
+	__u32 blk_size;
+};
+
+struct msm_stock_snd_dec_amrwb_plus {
+	__u32 bit_stream_fmt;
+};
+
+struct msm_stock_snd_enc_vorbis {
+	__s32 quality;
+	__u32 managed;
+	__u32 max_bit_rate;
+	__u32 min_bit_rate;
+	__u32 downmix;
+} __attribute__((packed, aligned(4)));
+
+struct msm_stock_snd_enc_real {
+	__u32 quant_bits;
+	__u32 start_region;
+	__u32 num_regions;
+} __attribute__((packed, aligned(4)));
+
+struct msm_stock_snd_enc_flac {
+	__u32 num;
+	__u32 gain;
+} __attribute__((packed, aligned(4)));
+
+struct msm_stock_snd_enc_generic {
+	__u32 bw;
+	__s32 reserved[15];
+} __attribute__((packed, aligned(4)));
+
+struct msm_stock_snd_dec_pcm {
+	__u32 num_channels;
+	__u8 ch_map[32];
+} __attribute__((packed, aligned(4)));
+
+union msm_stock_codec_options {
+	struct msm_stock_snd_enc_wma wma;
+	struct msm_stock_snd_enc_vorbis vorbis;
+	struct msm_stock_snd_enc_real real;
+	struct msm_stock_snd_enc_flac flac;
+	struct msm_stock_snd_enc_generic generic;
+	struct msm_stock_snd_dec_flac flac_dec;
+	struct msm_stock_snd_dec_vorbis vorbis_dec;
+	struct msm_stock_snd_dec_alac alac;
+	struct msm_stock_snd_dec_ape ape;
+	struct msm_stock_snd_dec_aptx aptx_dec;
+	struct msm_stock_snd_dec_thd truehd;
+	struct msm_stock_snd_dec_pcm pcm_dec;
+	struct msm_stock_snd_dec_amrwb_plus amrwbplus;
+	struct msm_stock_snd_dec_dsd dsd_dec;
+};
+
+struct msm_stock_snd_codec {
+	__u32 id;
+	__u32 ch_in;
+	__u32 ch_out;
+	__u32 sample_rate;
+	__u32 bit_rate;
+	__u32 rate_control;
+	__u32 profile;
+	__u32 level;
+	__u32 ch_mode;
+	__u32 format;
+	__u32 align;
+	union msm_stock_codec_options options;
+	__u32 compr_passthr;
+	__u32 flags;
+	__u32 reserved;
+} __attribute__((packed, aligned(4)));
+
+struct msm_stock_compr_params {
+	struct snd_compressed_buffer buffer;
+	struct msm_stock_snd_codec codec;
+	__u8 no_wake_mode;
+} __attribute__((packed, aligned(4)));
+
+struct msm_stock_codec_metadata {
+	__u32 length;
+	__u32 offset;
+	__u64 timestamp;
+	__u32 reserved[4];
+};
+
+static_assert(sizeof(union msm_stock_codec_options) == 68);
+static_assert(sizeof(struct msm_stock_snd_codec) == 124);
+static_assert(sizeof(struct msm_stock_compr_params) == 136);
+static_assert(sizeof(struct msm_stock_codec_metadata) == 32);
+/* Common prefix must match the 5.15 struct field-for-field. */
+static_assert(offsetof(struct msm_stock_snd_codec, id) ==
+	      offsetof(struct snd_codec, id));
+static_assert(offsetof(struct msm_stock_snd_codec, align) ==
+	      offsetof(struct snd_codec, align));
+static_assert(offsetof(struct msm_stock_snd_codec, options) ==
+	      offsetof(struct snd_codec, options));
+
+/*
+ * Translate the 5.15 core set_params buffer into the stock layout kept in
+ * struct msm_compr_audio. Both layouts total 136 bytes, so the core copy
+ * succeeds; only the options/tail interpretation differs. The common
+ * prefix (id..align) and no_wake_mode sit at identical offsets and copy
+ * 1:1. The stock options union (68B) overlaps the 5.15 union (64B) plus
+ * the first reserved word; the stock tail (compr_passthr/flags) overlaps
+ * the remaining reserved words. Field offsets verified against the 4.19
+ * Qualcomm UAPI (union 68, codec 124, params 136).
+ */
+static void msm_compr_params_to_stock(struct msm_stock_compr_params *dst,
+				      const struct snd_compr_params *src)
+{
+	dst->buffer = src->buffer;
+	dst->codec.id = src->codec.id;
+	dst->codec.ch_in = src->codec.ch_in;
+	dst->codec.ch_out = src->codec.ch_out;
+	dst->codec.sample_rate = src->codec.sample_rate;
+	dst->codec.bit_rate = src->codec.bit_rate;
+	dst->codec.rate_control = src->codec.rate_control;
+	dst->codec.profile = src->codec.profile;
+	dst->codec.level = src->codec.level;
+	dst->codec.ch_mode = src->codec.ch_mode;
+	dst->codec.format = src->codec.format;
+	dst->codec.align = src->codec.align;
+	memcpy(&dst->codec.options, &src->codec.options,
+	       sizeof(src->codec.options));
+	memcpy((u8 *)&dst->codec.options + sizeof(src->codec.options),
+	       &src->codec.reserved[0],
+	       sizeof(dst->codec.options) - sizeof(src->codec.options));
+	dst->codec.compr_passthr = src->codec.reserved[1];
+	dst->codec.flags = src->codec.reserved[2];
+	dst->codec.reserved = 0;
+	dst->no_wake_mode = src->no_wake_mode;
+}
+
 #define DRV_NAME "msm-compress-q6-v2"
 
 #define TIMEOUT_MS			1000
@@ -78,8 +388,9 @@ const DECLARE_TLV_DB_LINEAR(msm_compr_vol_gain, 0,
 
 #define SND_DEC_DDP_MAX_PARAMS 18
 
+/* Stock value is 0x0002; the 0 fallback above disabled perf-mode detect. */
 #ifndef COMPRESSED_PERF_MODE_FLAG
-#define COMPRESSED_PERF_MODE_FLAG 0
+#define COMPRESSED_PERF_MODE_FLAG 0x0002
 #endif
 
 #define DSD_BLOCK_SIZE_4 4
@@ -91,7 +402,7 @@ struct msm_compr_gapless_state {
 	uint32_t trailing_samples_drop;
 	uint32_t gapless_transition;
 	bool use_dsp_gapless_mode;
-	union snd_codec_options codec_options;
+	union msm_stock_codec_options codec_options;
 };
 
 static unsigned int supported_sample_rates[] = {
@@ -117,7 +428,7 @@ struct msm_compr_audio {
 	struct snd_compr_stream *cstream;
 	struct snd_compr_caps compr_cap;
 	struct snd_compr_codec_caps codec_caps;
-	struct snd_compr_params codec_param;
+	struct msm_stock_compr_params codec_param;
 	struct audio_client *audio_client;
 
 	uint32_t codec;
@@ -479,7 +790,7 @@ static int msm_compr_send_buffer(struct msm_compr_audio *prtd)
 	int buffer_length;
 	uint64_t bytes_available;
 	struct audio_aio_write_param param;
-	struct snd_codec_metadata *buff_addr;
+	struct msm_stock_codec_metadata *buff_addr;
 
 	if (!atomic_read(&prtd->start)) {
 		pr_err("%s: stream is not in started state\n", __func__);
@@ -521,7 +832,7 @@ static int msm_compr_send_buffer(struct msm_compr_audio *prtd)
 	}
 	param.len	= buffer_length;
 	if (prtd->ts_header_offset) {
-		buff_addr = (struct snd_codec_metadata *)
+		buff_addr = (struct msm_stock_codec_metadata *)
 					(prtd->buffer + prtd->byte_offset);
 		param.len = buff_addr->length;
 		param.msw_ts = (uint32_t)
@@ -1022,7 +1333,7 @@ static int msm_compr_send_media_format_block(struct snd_compr_stream *cstream,
 	struct asm_dsd_cfg dsd_cfg;
 	struct aptx_dec_bt_addr_cfg aptx_cfg;
 	struct asm_amrwbplus_cfg amrwbplus_cfg;
-	union snd_codec_options *codec_options;
+	union msm_stock_codec_options *codec_options;
 
 	int ret = 0;
 	uint16_t bit_width;
@@ -1527,7 +1838,7 @@ static int msm_compr_configure_dsp_for_playback
 
 	/* Bit-0 of flags represent timestamp mode */
 	if (prtd->codec_param.codec.flags & COMPRESSED_TIMESTAMP_FLAG)
-		prtd->ts_header_offset = sizeof(struct snd_codec_metadata);
+		prtd->ts_header_offset = sizeof(struct msm_stock_codec_metadata);
 	else
 		prtd->ts_header_offset = 0;
 
@@ -1665,7 +1976,7 @@ static int msm_compr_configure_dsp_for_capture(struct snd_compr_stream *cstream)
 
 	/* Bit-0 of flags represent timestamp mode */
 	if (prtd->codec_param.codec.flags & COMPRESSED_TIMESTAMP_FLAG)
-		prtd->ts_header_offset = sizeof(struct snd_codec_metadata);
+		prtd->ts_header_offset = sizeof(struct msm_stock_codec_metadata);
 	else
 		prtd->ts_header_offset = 0;
 
@@ -1718,7 +2029,7 @@ static int msm_compr_playback_open(struct snd_compr_stream *cstream)
 	pdata = snd_soc_component_get_drvdata(component);
 	if (pdata->is_in_use[rtd->dai_link->id] == true) {
 		pr_err("%s: %s is already in use, err: %d\n",
-			__func__, rtd->dai_link->cpu_dai_name, -EBUSY);
+			__func__, rtd->dai_link->cpus->dai_name, -EBUSY);
 		return -EBUSY;
 	}
 
@@ -1892,7 +2203,8 @@ static int msm_compr_capture_open(struct snd_compr_stream *cstream)
 	return 0;
 }
 
-static int msm_compr_open(struct snd_compr_stream *cstream)
+static int msm_compr_open(struct snd_soc_component *component,
+			    struct snd_compr_stream *cstream)
 {
 	int ret = 0;
 
@@ -2085,7 +2397,8 @@ static int msm_compr_capture_free(struct snd_compr_stream *cstream)
 	return 0;
 }
 
-static int msm_compr_free(struct snd_compr_stream *cstream)
+static int msm_compr_free(struct snd_soc_component *component,
+			    struct snd_compr_stream *cstream)
 {
 	int ret = 0;
 
@@ -2108,8 +2421,9 @@ static bool msm_compr_validate_codec_compr(__u32 codec_id)
 }
 
 /* compress stream operations */
-static int msm_compr_set_params(struct snd_compr_stream *cstream,
-				struct snd_compr_params *params)
+static int msm_compr_set_params(struct snd_soc_component *component,
+				  struct snd_compr_stream *cstream,
+				  struct snd_compr_params *params)
 {
 	struct snd_compr_runtime *runtime = cstream->runtime;
 	struct msm_compr_audio *prtd = runtime->private_data;
@@ -2126,7 +2440,7 @@ static int msm_compr_set_params(struct snd_compr_stream *cstream,
 	if (i == num_rates)
 		return -EINVAL;
 
-	memcpy(&prtd->codec_param, params, sizeof(struct snd_compr_params));
+	msm_compr_params_to_stock(&prtd->codec_param, params);
 	/* ToDo: remove duplicates */
 	prtd->num_channels = prtd->codec_param.codec.ch_in;
 	prtd->sample_rate = prtd->codec_param.codec.sample_rate;
@@ -2152,7 +2466,7 @@ static int msm_compr_set_params(struct snd_compr_stream *cstream,
 		}
 	}
 
-	if (params->codec.flags & COMPRESSED_PERF_MODE_FLAG) {
+	if (prtd->codec_param.codec.flags & COMPRESSED_PERF_MODE_FLAG) {
 		pr_debug("%s: setting perf mode = %d", __func__, LOW_LATENCY_PCM_MODE);
 		prtd->audio_client->perf_mode = LOW_LATENCY_PCM_MODE;
 	}
@@ -2388,12 +2702,12 @@ static int msm_compr_wait_for_stream_avail(struct msm_compr_audio *prtd,
 	return rc;
 }
 
-static int msm_compr_trigger(struct snd_compr_stream *cstream, int cmd)
+static int msm_compr_trigger(struct snd_soc_component *component,
+			       struct snd_compr_stream *cstream, int cmd)
 {
 	struct snd_compr_runtime *runtime = cstream->runtime;
 	struct msm_compr_audio *prtd = runtime->private_data;
 	struct snd_soc_pcm_runtime *rtd = cstream->private_data;
-	struct snd_soc_component *component = NULL;
 	struct msm_compr_pdata *pdata = NULL;
 	uint32_t *volume = NULL;
 	struct audio_client *ac = prtd->audio_client;
@@ -2405,7 +2719,6 @@ static int msm_compr_trigger(struct snd_compr_stream *cstream, int cmd)
 	uint32_t stream_index;
 	uint16_t bits_per_sample = 16;
 
-	component = snd_soc_rtdcom_lookup(rtd, DRV_NAME);
 	if (!component) {
 		pr_err("%s: component is NULL\n", __func__);
 		return -EINVAL;
@@ -2877,13 +3190,12 @@ static int msm_compr_trigger(struct snd_compr_stream *cstream, int cmd)
 	return rc;
 }
 
-static int msm_compr_pointer(struct snd_compr_stream *cstream,
-					struct snd_compr_tstamp *arg)
+static int msm_compr_pointer(struct snd_soc_component *component,
+			       struct snd_compr_stream *cstream,
+			       struct snd_compr_tstamp *arg)
 {
 	struct snd_compr_runtime *runtime = cstream->runtime;
-	struct snd_soc_pcm_runtime *rtd = cstream->private_data;
 	struct msm_compr_audio *prtd = runtime->private_data;
-	struct snd_soc_component *component = NULL;
 	struct msm_compr_pdata *pdata = NULL;
 	struct snd_compr_tstamp tstamp;
 	uint64_t timestamp = 0;
@@ -2891,7 +3203,6 @@ static int msm_compr_pointer(struct snd_compr_stream *cstream,
 	unsigned long flags;
 	uint32_t gapless_transition;
 
-	component = snd_soc_rtdcom_lookup(rtd, DRV_NAME);
 	if (!component) {
 		pr_err("%s: component is NULL\n", __func__);
 		return -EINVAL;
@@ -2968,8 +3279,9 @@ static int msm_compr_pointer(struct snd_compr_stream *cstream,
 	return 0;
 }
 
-static int msm_compr_ack(struct snd_compr_stream *cstream,
-			size_t count)
+static int msm_compr_ack(struct snd_soc_component *component,
+			     struct snd_compr_stream *cstream,
+			     size_t count)
 {
 	struct snd_compr_runtime *runtime = cstream->runtime;
 	struct msm_compr_audio *prtd = runtime->private_data;
@@ -3121,8 +3433,9 @@ static int msm_compr_capture_copy(struct snd_compr_stream *cstream,
 	return count;
 }
 
-static int msm_compr_copy(struct snd_compr_stream *cstream,
-				char __user *buf, size_t count)
+static int msm_compr_copy(struct snd_soc_component *component,
+			      struct snd_compr_stream *cstream,
+			      char __user *buf, size_t count)
 {
 	int ret = 0;
 
@@ -3134,8 +3447,9 @@ static int msm_compr_copy(struct snd_compr_stream *cstream,
 	return ret;
 }
 
-static int msm_compr_get_caps(struct snd_compr_stream *cstream,
-				struct snd_compr_caps *arg)
+static int msm_compr_get_caps(struct snd_soc_component *component,
+				  struct snd_compr_stream *cstream,
+				  struct snd_compr_caps *arg)
 {
 	struct snd_compr_runtime *runtime = cstream->runtime;
 	struct msm_compr_audio *prtd = runtime->private_data;
@@ -3152,7 +3466,8 @@ static int msm_compr_get_caps(struct snd_compr_stream *cstream,
 	return ret;
 }
 
-static int msm_compr_get_codec_caps(struct snd_compr_stream *cstream,
+static int msm_compr_get_codec_caps(struct snd_soc_component *component,
+					 struct snd_compr_stream *cstream,
 				struct snd_compr_codec_caps *codec)
 {
 	pr_debug("%s\n", __func__);
@@ -3211,7 +3526,8 @@ static int msm_compr_get_codec_caps(struct snd_compr_stream *cstream,
 	return 0;
 }
 
-static int msm_compr_set_metadata(struct snd_compr_stream *cstream,
+static int msm_compr_set_metadata(struct snd_soc_component *component,
+				    struct snd_compr_stream *cstream,
 				struct snd_compr_metadata *metadata)
 {
 	struct msm_compr_audio *prtd;
@@ -3275,7 +3591,8 @@ static int msm_compr_set_metadata(struct snd_compr_stream *cstream,
 	return 0;
 }
 
-static int msm_compr_get_metadata(struct snd_compr_stream *cstream,
+static int msm_compr_get_metadata(struct snd_soc_component *component,
+				    struct snd_compr_stream *cstream,
 				struct snd_compr_metadata *metadata)
 {
 	struct msm_compr_audio *prtd;
@@ -3351,8 +3668,13 @@ static int msm_compr_get_metadata(struct snd_compr_stream *cstream,
 }
 
 
-static int msm_compr_set_next_track_param(struct snd_compr_stream *cstream,
-				union snd_codec_options *codec_options)
+/*
+ * Preserved for a future core shim: 5.15 dropped SNDRV_COMPRESS_SET_NEXT_TRACK_PARAM
+ * and struct snd_compr_ops.set_next_track_param, so nothing calls this yet.
+ * Kept non-static so a restored core path can link to it without touching this file.
+ */
+int msm_compr_set_next_track_param(struct snd_compr_stream *cstream,
+				union msm_stock_codec_options *codec_options)
 {
 	struct msm_compr_audio *prtd;
 	struct audio_client *ac;
@@ -3383,7 +3705,7 @@ static int msm_compr_set_next_track_param(struct snd_compr_stream *cstream,
 	case FORMAT_AMR_WB_PLUS:
 		memcpy(&(prtd->gapless_state.codec_options),
 			codec_options,
-			sizeof(union snd_codec_options));
+			sizeof(union msm_stock_codec_options));
 		ret = msm_compr_send_media_format_block(cstream,
 						ac->stream_id, true);
 		if (ret < 0) {
@@ -4355,7 +4677,7 @@ static int msm_compr_add_volume_control(struct snd_soc_pcm_runtime *rtd)
 
 	pr_debug("%s: added new compr FE with name %s, id %d, cpu dai %s, device no %d\n",
 		 __func__, rtd->dai_link->name, rtd->dai_link->id,
-		 rtd->dai_link->cpu_dai_name, rtd->pcm->device);
+		 rtd->dai_link->cpus->dai_name, rtd->pcm->device);
 	ctl_len = strlen(mixer_ctl_name) + 1 + strlen(deviceNo) + 1 +
 		  strlen(suffix) + 1;
 	mixer_str = kzalloc(ctl_len, GFP_KERNEL);
@@ -4406,7 +4728,7 @@ static int msm_compr_add_audio_effects_control(struct snd_soc_pcm_runtime *rtd)
 
 	pr_debug("%s: added new compr FE with name %s, id %d, cpu dai %s, device no %d\n",
 		 __func__, rtd->dai_link->name, rtd->dai_link->id,
-		 rtd->dai_link->cpu_dai_name, rtd->pcm->device);
+		 rtd->dai_link->cpus->dai_name, rtd->pcm->device);
 
 	ctl_len = strlen(mixer_ctl_name) + 1 + strlen(deviceNo) + 1;
 	mixer_str = kzalloc(ctl_len, GFP_KERNEL);
@@ -4458,7 +4780,7 @@ static int msm_compr_add_query_audio_effect_control(
 
 	pr_debug("%s: added new compr FE with name %s, id %d, cpu dai %s, device no %d\n",
 		 __func__, rtd->dai_link->name, rtd->dai_link->id,
-		 rtd->dai_link->cpu_dai_name, rtd->pcm->device);
+		 rtd->dai_link->cpus->dai_name, rtd->pcm->device);
 	ctl_len = strlen(mixer_ctl_name) + 1 + strlen(deviceNo) + 1;
 	mixer_str = kzalloc(ctl_len, GFP_KERNEL);
 	if (!mixer_str) {
@@ -4631,7 +4953,7 @@ static int msm_compr_add_dec_runtime_params_control(
 
 	pr_debug("%s: added new compr FE with name %s, id %d, cpu dai %s, device no %d\n",
 		 __func__, rtd->dai_link->name, rtd->dai_link->id,
-		 rtd->dai_link->cpu_dai_name, rtd->pcm->device);
+		 rtd->dai_link->cpus->dai_name, rtd->pcm->device);
 
 	ctl_len = strlen(mixer_ctl_name) + 1 + strlen(deviceNo) + 1 +
 		  strlen(suffix) + 1;
@@ -4687,7 +5009,7 @@ static int msm_compr_add_app_type_cfg_control(struct snd_soc_pcm_runtime *rtd)
 
 	pr_debug("%s: added new compr FE ctl with name %s, id %d, cpu dai %s, device no %d\n",
 		__func__, rtd->dai_link->name, rtd->dai_link->id,
-			rtd->dai_link->cpu_dai_name, rtd->pcm->device);
+			rtd->dai_link->cpus->dai_name, rtd->pcm->device);
 	if (rtd->compr->direction == SND_COMPRESS_PLAYBACK)
 		ctl_len = strlen(playback_mixer_ctl_name) + 1 + strlen(deviceNo)
 			 + 1 + strlen(suffix) + 1;
@@ -4762,7 +5084,7 @@ static int msm_compr_add_channel_map_control(struct snd_soc_pcm_runtime *rtd)
 
 	pr_debug("%s: added new compr FE with name %s, id %d, cpu dai %s, device no %d\n",
 		 __func__, rtd->dai_link->name, rtd->dai_link->id,
-		 rtd->dai_link->cpu_dai_name, rtd->pcm->device);
+		 rtd->dai_link->cpus->dai_name, rtd->pcm->device);
 
 	ctl_len = strlen(mixer_ctl_name) + strlen(deviceNo) + 1;
 	mixer_str = kzalloc(ctl_len, GFP_KERNEL);
@@ -5466,7 +5788,8 @@ fail:
 	return ret;
 }
 
-static int msm_compr_new(struct snd_soc_pcm_runtime *rtd)
+static int msm_compr_construct(struct snd_soc_component *component,
+				 struct snd_soc_pcm_runtime *rtd)
 {
 	int rc;
 
@@ -5523,7 +5846,7 @@ static int msm_compr_new(struct snd_soc_pcm_runtime *rtd)
 	return 0;
 }
 
-static struct snd_compr_ops msm_compr_ops = {
+static const struct snd_compress_ops msm_compr_compress_ops = {
 	.open			= msm_compr_open,
 	.free			= msm_compr_free,
 	.trigger		= msm_compr_trigger,
@@ -5531,7 +5854,6 @@ static struct snd_compr_ops msm_compr_ops = {
 	.set_params		= msm_compr_set_params,
 	.set_metadata		= msm_compr_set_metadata,
 	.get_metadata		= msm_compr_get_metadata,
-	.set_next_track_param	= msm_compr_set_next_track_param,
 	.ack			= msm_compr_ack,
 	.copy			= msm_compr_copy,
 	.get_caps		= msm_compr_get_caps,
@@ -5541,8 +5863,8 @@ static struct snd_compr_ops msm_compr_ops = {
 static struct snd_soc_component_driver msm_soc_component = {
 	.name		= DRV_NAME,
 	.probe		= msm_compr_probe,
-	.compr_ops	= &msm_compr_ops,
-	.pcm_new	= msm_compr_new,
+	.compress_ops	= &msm_compr_compress_ops,
+	.pcm_construct	= msm_compr_construct,
 };
 
 static int msm_compr_dev_probe(struct platform_device *pdev)
