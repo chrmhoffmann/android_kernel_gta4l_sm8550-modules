@@ -335,6 +335,11 @@ static int alloc_dma_mem(size_t size, u32 align, u32 flags,
 	align = ALIGN(align, SZ_4K);
 	size = ALIGN(size, SZ_4K);
 
+	/* The encoder reaches its persist buffer as secure non-pixel only */
+	if (buffer_type == HAL_BUFFER_INTERNAL_PERSIST &&
+		session_type == MSM_VIDC_ENCODER)
+		flags |= SMEM_SECURE;
+
 	/* All dma-heap allocations are cached by default. */
 	if (flags & SMEM_SECURE) {
 
