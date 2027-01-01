@@ -26,14 +26,14 @@
 /* vendor color format end */
 
 /* Vendor buffer flags start */
-#define V4L2_BUF_FLAG_CODECCONFIG                   0x01000000
-#define V4L2_BUF_FLAG_END_OF_SUBFRAME               0x02000000
-#define V4L2_BUF_FLAG_DATA_CORRUPT                  0x04000000
-#define V4L2_BUF_INPUT_UNSUPPORTED                  0x08000000
-#define V4L2_BUF_FLAG_EOS                           0x10000000
-#define V4L2_BUF_FLAG_READONLY                      0x20000000
-#define V4L2_BUF_FLAG_PERF_MODE                     0x40000000
-#define V4L2_BUF_FLAG_CVPMETADATA_SKIP              0x80000000
+#define V4L2_BUF_FLAG_CODECCONFIG                   0x00020000
+#define V4L2_BUF_FLAG_END_OF_SUBFRAME               0x00000080
+#define V4L2_BUF_FLAG_DATA_CORRUPT                  0x00400000
+#define V4L2_BUF_INPUT_UNSUPPORTED                  0x01000000
+#define V4L2_BUF_FLAG_EOS                           0x02000000
+#define V4L2_BUF_FLAG_READONLY                      0x04000000
+#define V4L2_BUF_FLAG_PERF_MODE                     0x20000000
+#define V4L2_BUF_FLAG_CVPMETADATA_SKIP              0x40000000
 /* Vendor buffer flags end */
 
 /* Vendor commands start */
@@ -67,14 +67,12 @@
 /* Vendor events end */
 
 /* missing v4l2 entries start */
-enum v4l2_mpeg_vidc_video_bitrate_mode {
-/*V4L2_MPEG_VIDEO_BITRATE_MODE_CBR + 1 is same V4L2_MPEG_VIDEO_BITRATE_MODE_CQ,
-To avoid duplication of enum value using V4L2_MPEG_VIDEO_BITRATE_MODE_CBR + 2*/
-	V4L2_MPEG_VIDEO_BITRATE_MODE_CBR_VFR =
-		V4L2_MPEG_VIDEO_BITRATE_MODE_CBR + 2,
-	V4L2_MPEG_VIDEO_BITRATE_MODE_MBR,
-	V4L2_MPEG_VIDEO_BITRATE_MODE_MBR_VFR,
-};
+/* same values as in kernel 4.19, its enum has CQ at the end */
+#define V4L2_MPEG_VIDEO_BITRATE_MODE_MBR		2
+#define V4L2_MPEG_VIDEO_BITRATE_MODE_CBR_VFR		3
+#define V4L2_MPEG_VIDEO_BITRATE_MODE_MBR_VFR		4
+#undef V4L2_MPEG_VIDEO_BITRATE_MODE_CQ
+#define V4L2_MPEG_VIDEO_BITRATE_MODE_CQ			5
 /* missing v4l2 entries end */
 
 /* vendor controls start */
@@ -235,13 +233,13 @@ enum v4l2_mpeg_vidc_video_hevc_max_hier_coding_layer {
 #define V4L2_CID_MPEG_VIDC_CVP_FRAME_RATE \
 		(V4L2_CID_MPEG_MSM_VIDC_BASE + 126)
 #define V4L2_CID_MPEG_VIDC_VIDEO_STREAM_OUTPUT_MODE \
-		(V4L2_CID_MPEG_MSM_VIDC_BASE + 127)
+		(V4L2_CID_MPEG_MSM_VIDC_BASE + 128)
 enum v4l2_mpeg_vidc_video_stream_output_mode {
 	V4L2_CID_MPEG_VIDC_VIDEO_STREAM_OUTPUT_PRIMARY = 0,
 	V4L2_CID_MPEG_VIDC_VIDEO_STREAM_OUTPUT_SECONDARY = 1,
 };
 #define V4L2_CID_MPEG_VIDC_VIDEO_ROI_TYPE \
-	(V4L2_CID_MPEG_MSM_VIDC_BASE + 128)
+	(V4L2_CID_MPEG_MSM_VIDC_BASE + 127)
 enum v4l2_mpeg_vidc_video_roi_type {
 	V4L2_CID_MPEG_VIDC_VIDEO_ROI_TYPE_NONE = 0,
 	V4L2_CID_MPEG_VIDC_VIDEO_ROI_TYPE_2BIT = 1,
