@@ -1383,7 +1383,7 @@ static int msm_compr_send_media_format_block(struct snd_compr_stream *cstream,
 		wma_pro_cfg.ch_cfg = prtd->codec_param.codec.ch_in;
 		wma_pro_cfg.sample_rate = prtd->sample_rate;
 		gdec = &(codec_options->generic.reserved[1]);
-		wma_cfg.avg_bytes_per_sec =
+		wma_pro_cfg.avg_bytes_per_sec =
 			((struct snd_generic_dec_wma *)gdec)->avg_bit_rate/8;
 		wma_pro_cfg.block_align =
 			((struct snd_generic_dec_wma *)gdec)->super_block_align;
