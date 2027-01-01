@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-only
+obj-m := ipc/ dsp/ soc/ asoc/
+
+# Used by all directories below
+subdir-ccflags-y += -I$(AUDIO_ROOT)/include/uapi -I$(AUDIO_ROOT)/include/uapi/audio
