@@ -142,6 +142,58 @@ void __setup_ucregion_memory_map_ar50_lt(struct venus_hfi_device *device, u32 si
 				(u32)device->qdss.align_device_addr, sid);
 }
 
+int __power_on_ar50_lt(struct venus_hfi_device *device)
+{
+	u32 sid = DEFAULT_SID;
+	int rc = 0;
+
+	if (device->power_enabled)
+		return 0;
+
+	device->power_enabled = true;
+	/* Vote for all hardware resources */
+	rc = __vote_buses(device, INT_MAX, INT_MAX, sid);
+	if (rc) {
+		d_vpr_e("Failed to vote buses, err: %d\n", rc);
+		goto fail_vote_buses;
+	}
+
+	rc = __enable_regulators_ar50(device);
+	if (rc) {
+		d_vpr_e("Failed to enable GDSC, err = %d\n", rc);
+		goto fail_enable_gdsc;
+	}
+
+	rc = __prepare_enable_clks_ar50(device, sid);
+	if (rc) {
+		d_vpr_e("Failed to enable clocks: %d\n", rc);
+		goto fail_enable_clks;
+	}
+
+	if (__scale_clocks(device, sid))
+		d_vpr_l("Failed to scale clocks, performance might be affected\n");
+
+	/*
+	 * Re-program all of the registers that get reset as a result of
+	 * regulator_disable() and _enable()
+	 */
+	__set_registers(device, sid);
+
+	call_venus_op(device, interrupt_init, device, sid);
+	device->intr_status = 0;
+	enable_irq(device->hal_data->irq);
+
+	return 0;
+
+fail_enable_clks:
+	__disable_regulators(device);
+fail_enable_gdsc:
+	__unvote_buses(device, sid);
+fail_vote_buses:
+	device->power_enabled = false;
+	return rc;
+}
+
 void __power_off_ar50_lt(struct venus_hfi_device *device)
 {
 	if (!device->power_enabled)

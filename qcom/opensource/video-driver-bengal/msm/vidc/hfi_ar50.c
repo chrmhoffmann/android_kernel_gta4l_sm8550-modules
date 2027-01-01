@@ -102,8 +102,6 @@
 #define VCODEC_COREX_VIDEO_NOC_ERR_ERRLOG3_LOW_OFFS	0x0538
 #define VCODEC_COREX_VIDEO_NOC_ERR_ERRLOG3_HIGH_OFFS	0x053C
 
-static inline int __prepare_enable_clks(struct venus_hfi_device *device, u32 sid);
-
 void __interrupt_init_ar50(struct venus_hfi_device *device, u32 sid)
 {
 	__write_register(device, WRAPPER_INTR_MASK,
@@ -385,8 +383,7 @@ bool __watchdog_ar50(u32 intr_status)
 	return rc;
 }
 
-static inline int __prepare_enable_clks(struct venus_hfi_device *device,
-	u32 sid)
+int __prepare_enable_clks_ar50(struct venus_hfi_device *device, u32 sid)
 {
 	struct clock_info *cl = NULL, *cl_fail = NULL;
 	int rc = 0, c = 0;
@@ -473,7 +470,7 @@ int __power_on_ar50(struct venus_hfi_device *device)
 		goto fail_enable_clks;
 	}
 
-	rc = __prepare_enable_clks(device, sid);
+	rc = __prepare_enable_clks_ar50(device, sid);
 	if (rc) {
 		d_vpr_e("Failed to enable clocks: %d\n", rc);
 		goto fail_enable_clks;
