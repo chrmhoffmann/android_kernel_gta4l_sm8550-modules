@@ -6,6 +6,12 @@ LINUXINCLUDE    += -include $(VIDEO_ROOT)/config/konavidconf.h \
                    -I$(VIDEO_ROOT)/msm/vidc
 endif
 
+ifeq ($(CONFIG_ARCH_BENGAL), y)
+include $(VIDEO_ROOT)/config/bengalvid.conf
+LINUXINCLUDE    += -include $(VIDEO_ROOT)/config/bengalvidconf.h \
+                   -I$(VIDEO_ROOT)/msm/vidc
+endif
+
 LINUXINCLUDE    += -I$(VIDEO_ROOT)/include/uapi
 
 USERINCLUDE     += -I$(VIDEO_ROOT)/include/uapi
