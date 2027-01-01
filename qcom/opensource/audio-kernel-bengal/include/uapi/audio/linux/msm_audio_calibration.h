@@ -126,7 +126,10 @@ enum {
 #define TOPOLOGY_SPECIFIC_CHANNEL_INFO
 #define MSM_SPKR_PROT_SPV3
 #define MSM_SPKR_PROT_SPV4
-#define MSM_CMA_MEM_ALLOC
+/*
+ * MSM_CMA_MEM_ALLOC is not defined, as the calibration library uses the
+ * layout of kernel 4.19.
+ */
 
 enum {
 	VERSION_0_0,

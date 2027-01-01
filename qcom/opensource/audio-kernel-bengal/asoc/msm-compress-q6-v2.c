@@ -1101,8 +1101,52 @@ static int msm_compr_get_partial_drain_delay(int frame_sz, int sample_rate)
 	return delay_time_ms;
 }
 
+static const struct {
+	u32 id;
+	u32 format;
+} msm_compr_codecs_4_19[] = {
+	{ SND_AUDIOCODEC_WMA,           AUDIO_COMP_FORMAT_WMA },
+	{ SND_AUDIOCODEC_WMA_PRO_4_19,  AUDIO_COMP_FORMAT_WMA_PRO },
+	{ SND_AUDIOCODEC_FLAC,          AUDIO_COMP_FORMAT_FLAC },
+	{ SND_AUDIOCODEC_VORBIS,        AUDIO_COMP_FORMAT_VORBIS },
+	{ SND_AUDIOCODEC_ALAC_4_19,     AUDIO_COMP_FORMAT_ALAC },
+	{ SND_AUDIOCODEC_APE_4_19,      AUDIO_COMP_FORMAT_APE },
+	{ SND_AUDIOCODEC_DSD_4_19,      AUDIO_COMP_FORMAT_DSD },
+	{ SND_AUDIOCODEC_APTX_4_19,     AUDIO_COMP_FORMAT_APTX },
+};
+
+/*
+ * The HAL uses the structure of kernel 4.19. Its codec options are one word
+ * longer, and these codecs have an id of their own, with the options at the
+ * start instead of in generic.reserved[1].
+ */
+static void msm_compr_convert_codec_4_19(struct snd_codec *codec)
+{
+	struct snd_enc_generic *generic = &codec->options.generic;
+	int i;
+
+	codec->reserved[0] = codec->reserved[1];	/* compr_passthr */
+	codec->reserved[1] = codec->reserved[2];	/* flags */
+	codec->reserved[2] = 0;
+
+	for (i = 0; i < ARRAY_SIZE(msm_compr_codecs_4_19); i++) {
+		if (codec->id != msm_compr_codecs_4_19[i].id)
+			continue;
+
+		memmove(&generic->reserved[1], &codec->options,
+			sizeof(generic->reserved) -
+			sizeof(generic->reserved[0]));
+		generic->bw = 0;
+		generic->reserved[0] = msm_compr_codecs_4_19[i].format;
+		codec->id = SND_AUDIOCODEC_BESPOKE;
+		return;
+	}
+}
+
 static void populate_codec_list(struct msm_compr_audio *prtd)
 {
+	int i;
+
 	pr_debug("%s\n", __func__);
 	prtd->compr_cap.direction = SND_COMPRESS_PLAYBACK;
 	prtd->compr_cap.min_fragment_size =
@@ -1124,6 +1168,9 @@ static void populate_codec_list(struct msm_compr_audio *prtd)
 	prtd->compr_cap.codecs[7] = SND_AUDIOCODEC_TRUEHD;
 	prtd->compr_cap.codecs[8] = SND_AUDIOCODEC_IEC61937;
 	prtd->compr_cap.codecs[9] = SND_AUDIOCODEC_BESPOKE;
+	for (i = 0; i < ARRAY_SIZE(msm_compr_codecs_4_19); i++)
+		prtd->compr_cap.codecs[prtd->compr_cap.num_codecs++] =
+			msm_compr_codecs_4_19[i].id;
 }
 
 static int msm_compr_get_decoder_format(struct msm_compr_audio *prtd,
@@ -2347,6 +2394,7 @@ static int msm_compr_set_params(struct snd_soc_component *component,
 	if (i == num_rates)
 		return -EINVAL;
 
+	msm_compr_convert_codec_4_19(&params->codec);
 	memcpy(&prtd->codec_param, params, sizeof(struct snd_compr_params));
 	/* ToDo: remove duplicates */
 	prtd->num_channels = prtd->codec_param.codec.ch_in;
@@ -3408,6 +3456,14 @@ static int msm_compr_get_codec_caps(struct snd_soc_component *component,
 	case SND_AUDIOCODEC_TRUEHD:
 	case SND_AUDIOCODEC_IEC61937:
 	case SND_AUDIOCODEC_BESPOKE:
+	case SND_AUDIOCODEC_WMA:
+	case SND_AUDIOCODEC_WMA_PRO_4_19:
+	case SND_AUDIOCODEC_FLAC:
+	case SND_AUDIOCODEC_VORBIS:
+	case SND_AUDIOCODEC_ALAC_4_19:
+	case SND_AUDIOCODEC_APE_4_19:
+	case SND_AUDIOCODEC_DSD_4_19:
+	case SND_AUDIOCODEC_APTX_4_19:
 		break;
 	default:
 		pr_err("%s: Unsupported audio codec %d\n",

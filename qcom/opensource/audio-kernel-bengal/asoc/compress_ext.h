@@ -23,14 +23,14 @@
 * @SNDRV_COMPRESS_LATENCY_MODE: dsp latency mode metadata key
  */
 enum sndrv_compress_encoder_ext {
-	SNDRV_COMPRESS_PATH_DELAY = 3,
-	SNDRV_COMPRESS_RENDER_MODE = 4,
-	SNDRV_COMPRESS_CLK_REC_MODE = 5,
-	SNDRV_COMPRESS_RENDER_WINDOW = 6,
-	SNDRV_COMPRESS_START_DELAY = 7,
-	SNDRV_COMPRESS_ENABLE_ADJUST_SESSION_CLOCK = 8,
-	SNDRV_COMPRESS_ADJUST_SESSION_CLOCK = 9,
-	SNDRV_COMPRESS_LATENCY_MODE = 10,
+	SNDRV_COMPRESS_PATH_DELAY = 5,
+	SNDRV_COMPRESS_RENDER_MODE = 6,
+	SNDRV_COMPRESS_CLK_REC_MODE = 7,
+	SNDRV_COMPRESS_RENDER_WINDOW = 8,
+	SNDRV_COMPRESS_START_DELAY = 9,
+	SNDRV_COMPRESS_ENABLE_ADJUST_SESSION_CLOCK = 10,
+	SNDRV_COMPRESS_ADJUST_SESSION_CLOCK = 11,
+	SNDRV_COMPRESS_LATENCY_MODE = 12,
 };
 
 #define SNDRV_COMPRESS_PATH_DELAY SNDRV_COMPRESS_PATH_DELAY
@@ -47,11 +47,18 @@ enum sndrv_compress_encoder_ext {
 
 #define COMPRESSED_TIMESTAMP_FLAG 0x0001
 
-#define SND_AUDIOCODEC_TRUEHD                ((__u32) 0x00001001)
-#define SND_AUDIOCODEC_MP2                   ((__u32) 0x00001006)
-#define SND_AUDIOCODEC_AC3                   ((__u32) 0x00001008)
-#define SND_AUDIOCODEC_DTS                   ((__u32) 0x0000100A)
-#define SND_AUDIOCODEC_EAC3                  ((__u32) 0x0000100B)
+#define SND_AUDIOCODEC_TRUEHD                ((__u32) 0x00000024)
+#define SND_AUDIOCODEC_MP2                   ((__u32) 0x00000013)
+#define SND_AUDIOCODEC_AC3                   ((__u32) 0x00000015)
+#define SND_AUDIOCODEC_DTS                   ((__u32) 0x00000018)
+#define SND_AUDIOCODEC_EAC3                  ((__u32) 0x00000019)
+
+/* Codecs which are SND_AUDIOCODEC_BESPOKE in the driver */
+#define SND_AUDIOCODEC_WMA_PRO_4_19          ((__u32) 0x00000017)
+#define SND_AUDIOCODEC_ALAC_4_19             ((__u32) 0x00000020)
+#define SND_AUDIOCODEC_APE_4_19              ((__u32) 0x00000021)
+#define SND_AUDIOCODEC_DSD_4_19              ((__u32) 0x00000022)
+#define SND_AUDIOCODEC_APTX_4_19             ((__u32) 0x00000023)
 
 /** struct snd_codec_metadata
 * @length: Length of the encoded buffer.
