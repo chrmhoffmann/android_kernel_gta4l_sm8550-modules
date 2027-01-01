@@ -343,17 +343,17 @@ static int alloc_dma_mem(size_t size, u32 align, u32 flags,
 			if (session_type == MSM_VIDC_ENCODER)
 				heap_name = "qcom,secure-pixel";
 			else
-				heap_name = "system-secure";
+				heap_name = "qcom,secure-bitstream";
 			break;
 		case HAL_BUFFER_OUTPUT:
 		case HAL_BUFFER_OUTPUT2:
 			if (session_type == MSM_VIDC_ENCODER)
-				heap_name = "system-secure";
+				heap_name = "qcom,secure-bitstream";
 			else
 			heap_name = "qcom,secure-pixel";
 			break;
 		case HAL_BUFFER_INTERNAL_SCRATCH:
-			heap_name = "system-secure";
+			heap_name = "qcom,secure-bitstream";
 			break;
 		case HAL_BUFFER_INTERNAL_SCRATCH_1:
 			heap_name = "qcom,secure-non-pixel";
@@ -365,7 +365,7 @@ static int alloc_dma_mem(size_t size, u32 align, u32 flags,
 			if (session_type == MSM_VIDC_ENCODER)
 				heap_name = "qcom,secure-non-pixel";
 			else
-				heap_name = "system-secure";
+				heap_name = "qcom,secure-bitstream";
 			break;
 		case HAL_BUFFER_INTERNAL_PERSIST_1:
 			heap_name = "qcom,secure-non-pixel";
